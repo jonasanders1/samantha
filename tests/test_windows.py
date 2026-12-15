@@ -322,6 +322,10 @@ def test_the_pointer_slows_down_on_a_grip():
 class FakeResizer:
     def __init__(self):
         self.applied = []
+        self.tp = None              # where a title bar drag would start (None: none found)
+
+    def title_point(self, key, rect, vis):
+        return self.tp
 
     def find(self, key, rect):
         return f"el:{key}"
@@ -441,13 +445,18 @@ def test_the_users_own_mouse_moves_are_followed():
 SCREEN = (0.0, 0.0, 1000.0, 1000.0)
 
 
-def test_a_window_mostly_off_screen_is_grabbed_anywhere_on_its_sliver():
+def test_a_window_mostly_off_screen_is_grabbed_by_what_shows_of_its_top_bar():
     right = ("w", (900.0, 100.0, 600.0, 400.0))     # only 100 points of it show at the right edge
-    assert hands.grip_at(950, 300, [right], area=SCREEN)[2:] == ("move", (900.0, 100.0, 100.0, 400.0))
-    assert hands.grip_at(870, 300, [right], area=SCREEN)[2] == "move"      # a little next to it is fine too
-    assert hands.grip_at(840, 300, [right], area=SCREEN) is None
+    assert hands.grip_at(950, 120, [right], area=SCREEN)[2:] == ("move", (900.0, 100.0, 100.0, 52.0))
+    assert hands.grip_at(870, 120, [right], area=SCREEN)[2] == "move"      # a little next to it is fine too
+    assert hands.grip_at(950, 70, [right], area=SCREEN)[2] == "move"       # ... and a little above it
+    assert hands.grip_at(840, 120, [right], area=SCREEN) is None
+    assert hands.grip_at(950, 300, [right], area=SCREEN) is None           # its content: an ordinary press
+    assert hands.grip_at(870, 300, [right], area=SCREEN) is None           # next to the content: nothing either
     below = ("w", (100.0, 960.0, 500.0, 400.0))     # only its title bar shows at the bottom
     assert hands.grip_at(300, 999, [below], area=SCREEN)[2] == "move"
+    above = ("w", (900.0, -300.0, 600.0, 400.0))    # its top is off the screen: nothing moves it from here
+    assert hands.grip_at(950, 50, [above], area=SCREEN) is None
     gone = ("w", (1200.0, 100.0, 600.0, 400.0))     # nothing of it on this screen
     assert hands.grip_at(999, 300, [gone], area=SCREEN) is None
 
@@ -495,7 +504,7 @@ def test_the_hand_near_the_pictures_edge_takes_the_pointer_to_the_screens_edge()
 
 def test_closing_on_a_sliver_pulls_the_window_back_and_never_pushes_it_out_of_reach():
     m = FakeMode(wins=[("w1", (900.0, 100.0, 600.0, 400.0))])
-    m._gesture.pos = (950.0, 300.0)
+    m._gesture.pos = (950.0, 120.0)
     m.frames(hand(0.5, 0.5, True), 6)
     assert m._grip and m._grip[2] == "move" and ("show", "move", False) in m.ui.calls
     m.frames(hand(0.5, 0.5, False), 8)
@@ -524,3 +533,103 @@ def test_a_title_bar_drag_that_ends_far_out_is_pulled_back():
     m.wins = [("w1", (950.0, 100.0, 600.0, 400.0))]   # where the app ended up after the drag
     m.frames(hand(0.31, 0.5, True), 6)
     assert m.resizer.applied[-1] == ("el:w1", (800, 100, 600, 400))
+
+
+# -- hand mode: macOS's own edge tiling (needs a real title bar drag) --------------------------------------------
+def test_title_bar_spots_skip_the_window_buttons_and_stay_on_screen():
+    r = (900.0, 100.0, 600.0, 400.0)
+    spots = hands.title_candidates(r, (900.0, 100.0, 100.0, 400.0))      # only 100 points showing
+    assert spots and all(976 <= x <= 994 and y in (106, 112) for x, y in spots)  # past the buttons
+    assert spots[0][1] == 106                                              # high in the title bar first
+    full = hands.title_candidates((100.0, 100.0, 600.0, 400.0), (100.0, 100.0, 600.0, 400.0))
+    assert full[0] == ((176 + 694) / 2, 106) and all(176 <= x <= 694 for x, _ in full) and len(full) > 20
+    assert hands.title_candidates((100.0, -300.0, 600.0, 400.0), (100.0, 0.0, 600.0, 100.0)) == []
+
+
+def test_at_the_screens_edge():
+    assert hands.at_edge(0, 500, SCREEN) and hands.at_edge(999, 500, SCREEN) and hands.at_edge(500, 0, SCREEN)
+    assert hands.at_edge(998, 998, SCREEN) and not hands.at_edge(500, 500, SCREEN)
+    assert not hands.at_edge(990, 500, SCREEN)
+
+
+def test_grabbing_a_sliver_with_a_title_bar_is_a_real_title_bar_drag():
+    m = FakeMode(wins=[("w1", (900.0, 100.0, 600.0, 400.0))])
+    m.resizer.tp = (992.0, 112.0)
+    m._gesture.pos = (950.0, 120.0)
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert m._grip[2] == "move"
+    m.frames(hand(0.5, 0.5, False), 8)
+    assert ("move", 992, 112, 1) in m.posted and ("down", 992, 112, 1) in m.posted
+    assert m._resize is None and m._press_win == "w1"
+    for i in range(20):
+        m.frames(hand(0.5 + i * 0.01, 0.5, False), 1)
+    assert "drag" in [p[0] for p in m.posted] and not m.resizer.applied   # mouse events, not Accessibility
+
+
+def drag_to_right_edge(m):
+    """Grab the title bar, push the hand to the picture's edge until the pointer is on the screen's right edge,
+    hold it there a moment, then open the hand."""
+    m._gesture.pos = (500.0, 150.0)
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 8)
+    for i in range(10):
+        m.frames(hand(0.5 - i * 0.045, 0.5, False), 1)
+    m.frames(hand(0.04, 0.5, False), 60)          # held at the edge: the pointer stays pinned there
+    assert m._gesture.pos[0] == 999 and m.posted[-1][:2] == ("drag", 999)
+    m.frames(hand(0.04, 0.5, True), 6)
+    assert [p[0] for p in m.posted][-1] == "up" and m.posted[-1][1] == 999   # let go on the edge itself
+
+
+def test_letting_go_at_the_edge_leaves_the_window_to_macos_tiling():
+    m = FakeMode(wins=[("w1", (300.0, 100.0, 600.0, 400.0))])
+    drag_to_right_edge(m)
+    m.wins = [("w1", (500.0, 0.0, 500.0, 1000.0))]   # macOS tiled it to the right half
+    assert m._keep_due is not None and not m.resizer.applied
+    m.frames(hand(0.3, 0.5, True), 45)
+    assert m._keep_due is None and not m.resizer.applied
+
+
+def test_at_the_edge_without_tiling_the_window_is_still_kept_on_screen_afterwards():
+    m = FakeMode(wins=[("w1", (300.0, 100.0, 600.0, 400.0))])
+    drag_to_right_edge(m)
+    m.wins = [("w1", (990.0, 100.0, 600.0, 400.0))]  # tiling off: the window hangs out past the edge
+    m.frames(hand(0.3, 0.5, True), 10)
+    assert not m.resizer.applied                     # not yet: tiling gets its time first
+    m.frames(hand(0.3, 0.5, True), 30)
+    assert m.resizer.applied[-1] == ("el:w1", (800, 100, 600, 400))
+
+
+# -- hand mode: like a mouse, only the top bar moves a window -----------------------------------------------------
+def test_closing_on_a_slivers_content_is_an_ordinary_press_not_a_move():
+    m = FakeMode(wins=[("w1", (900.0, 100.0, 600.0, 400.0))])
+    m.resizer.tp = (992.0, 106.0)
+    m._gesture.pos = (950.0, 300.0)
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert m._grip is None and ("show", "move", False) not in m.ui.calls
+    m.frames(hand(0.5, 0.5, False), 8)
+    assert ("down", 950, 300, 1) in m.posted and m._resize is None     # pressed right there, not on the title bar
+    for i in range(20):
+        m.frames(hand(0.5 + i * 0.01, 0.5, False), 1)
+    m.frames(hand(0.7, 0.5, True), 6)
+    assert "drag" in [p[0] for p in m.posted] and not m.resizer.applied  # the app gets a drag; we move nothing
+
+
+def test_closing_on_a_windows_content_never_moves_or_resizes_it():
+    m = FakeMode(wins=[("w1", (100.0, 100.0, 800.0, 800.0))])
+    m._gesture.pos = (500.0, 500.0)
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 8)
+    for i in range(20):
+        m.frames(hand(0.5 - i * 0.01, 0.5 + i * 0.005, False), 1)
+    m.frames(hand(0.31, 0.6, True), 6)
+    kinds = [p[0] for p in m.posted]
+    assert kinds.count("down") == 1 and "drag" in kinds and kinds[-1] in ("up", "move")
+    assert m._resize is None and not m.resizer.applied
+
+
+def test_only_the_top_bar_and_the_border_grab_a_window():
+    w = [("w", (100.0, 100.0, 800.0, 600.0))]
+    assert hands.grip_at(500, 120, w, area=SCREEN) is None          # title bar: an ordinary press = a real drag
+    assert hands.grip_at(500, 400, w, area=SCREEN) is None          # content: an ordinary press
+    assert hands.grip_at(900, 700, w, area=SCREEN)[2] == "br"       # corners and edges resize
+    assert hands.grip_at(905, 400, w, area=SCREEN)[2] == "r"

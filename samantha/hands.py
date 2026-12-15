@@ -19,10 +19,17 @@ window through Accessibility (from the corner the hand closed on, the opposite s
 opens. No exact hit on the few-pixel border is needed.
 
 Windows partly off the screen keep their grips on the part you can see (a side cut off by the screen's edge
-grabs from the edge, with a wider zone). One that's only a sliver on screen lights up whole: close the hand
-anywhere on it, or just next to it, to pull it back. No hand move or title bar drag leaves a window with less
-than 200 x 120 points on a screen. Holding the hand near the camera picture's edge keeps pushing the pointer
+grabs from the edge, with a wider zone). One that's only a sliver on screen lights up its top bar: close the
+hand on what shows of its title bar or toolbar, or just next to it, to pull it back. No hand move or title bar
+drag leaves a window with less than 200 x 120 points on a screen. Holding the hand near the camera picture's edge keeps pushing the pointer
 that way, so the screen's edges and corners are always reachable.
+
+Like a mouse, a window only moves when grabbed by its top (title bar or toolbar) and only resizes from its
+corners and edges; closing the hand over its content is an ordinary press there (a click, or a drag that
+selects), never a move. Windows always move by a real title bar drag (mouse down, dragged, up), also a sliver's
+(from a spot on its title bar that drags, found through Accessibility), so dragging one to the screen's edge or
+a corner shows macOS's own tiling outlines and opening the hand there snaps it. At the edge the tiling wins: the
+keep-on-screen check waits a second and then only pulls a window back that really was left too far out.
 
 Pointer and button go out as real mouse events (Quartz, tagged as Samantha's). The camera needs
 NSCameraUsageDescription in Samantha.app's Info.plist (scripts/build_app.sh) and the Camera permission.
@@ -76,12 +83,24 @@ STICKY = 16              # a grip being shown holds on this much further out (no
 MIN_W, MIN_H = 240, 160  # a resize never makes a window smaller than this
 WINS_EVERY_S = 0.4       # how often the window list is read again for grips
 # Windows partly off the screen: grips sit on the part you can see, a side cut off by the screen's edge reaches
-# further in, and a window that's only a sliver on screen can be grabbed anywhere on it (and a bit around it) to
+# further in, and a window that's only a sliver on screen can be grabbed by what shows of its top bar (and a bit
+# around it, not its content) to
 # pull it back. No drag or drop leaves a window with less than KEEP_W x KEEP_H on a screen, title bar included.
 CLIPPED_IN = 24          # extra inward reach for a side cut off by the screen's edge
 SLIVER_W, SLIVER_H = 160, 100   # less than this showing (of a bigger window): a sliver
-SLIVER_PAD = 40          # a sliver's grab zone reaches this far around it
+SLIVER_PAD = 40          # a sliver's top bar grab zone reaches this far around it (not down into the content)
+TOP_BAR_H = 52           # a window's top this tall is its title bar and toolbar: the only part that moves it
 KEEP_W, KEEP_H = 200, 120
+# Native edge tiling: macOS shows its half/quarter/full outlines and snaps the window only for a real title bar
+# drag (mouse down, dragged, up), so the hand always moves windows that way when it can, also a sliver's (from a
+# spot on its title bar that drags). Let go at the screen's edge and the tiling wins: the keep-on-screen check
+# waits until it's done and then only acts if the window really was left too far out.
+EDGE_TOL = 2.0           # points from the screen's edge that count as "at the edge"
+TILE_WAIT_S = 1.0        # how long the keep-on-screen check waits after a release at the edge
+TITLE_YS = (6.0, 12.0)   # points below a window's top to try: its title bar or toolbar (6 misses most buttons)
+TITLE_SKIP = 76.0        # points from its left side: past the red, yellow and green buttons
+TITLE_STEP = 24.0
+DRAGGABLE_ROLES = {"AXWindow", "AXToolbar", "AXStaticText", "AXUnknown"}
 # Reaching the screen's edges: the hand near the camera picture's edge keeps pushing the pointer that way (like
 # a joystick), faster the closer it is, so the edges and corners are reachable however far the pointer is.
 PUSH_ZONE_X = 0.12       # picture widths from the left and right edges
@@ -219,13 +238,19 @@ def cut_sides(r: Rect, vis: Rect) -> str:
                                     ("b", vis[1] + vis[3] < r[1] + r[3])) if cut)
 
 
+def top_bar(r: Rect, vis: Rect) -> Rect | None:
+    """The visible part of a window's title bar and toolbar (its top TOP_BAR_H points), or None."""
+    return clip((r[0], r[1], r[2], min(TOP_BAR_H, r[3])), vis)
+
+
 def is_sliver(r: Rect, vis: Rect) -> bool:
     return vis != r and ((vis[2] < SLIVER_W and r[2] > vis[2]) or (vis[3] < SLIVER_H and r[3] > vis[3]))
 
 
 def grip_at(x: float, y: float, wins: list, current: tuple | None = None, area: Rect | None = None) -> tuple | None:
     """The grip under the point: (key, rect, handle, visible part) of the frontmost window whose corner or edge
-    zone it is in; handle "move" for a window that's only a sliver on screen (grab it anywhere to pull it back).
+    zone it is in; handle "move" (the visible part being its top bar) for a window that's only a sliver on
+    screen, grabbed by what shows of its title bar or toolbar to pull it back.
     wins: [(key, rect)] front to back; area: the screen the pointer is on. A window the point is inside (not on
     its border) hides those behind it."""
     for key, r in wins:
@@ -234,9 +259,13 @@ def grip_at(x: float, y: float, wins: list, current: tuple | None = None, area: 
             continue
         extra = STICKY if current is not None and current[0] == key else 0.0
         if is_sliver(r, vis):
-            pad = SLIVER_PAD + extra
-            if vis[0] - pad <= x <= vis[0] + vis[2] + pad and vis[1] - pad <= y <= vis[1] + vis[3] + pad:
-                return key, r, "move", vis
+            top = top_bar(r, vis)
+            if top is not None:
+                pad = SLIVER_PAD + extra   # around the top bar, but never down into the content
+                if top[0] - pad <= x <= top[0] + top[2] + pad and top[1] - pad <= y <= top[1] + top[3]:
+                    return key, r, "move", top
+            if vis[0] <= x < vis[0] + vis[2] and vis[1] <= y < vis[1] + vis[3]:
+                return None        # its content: an ordinary press, and it hides what's behind
             continue
         h = handle_at(x, y, vis, extra, cut_sides(r, vis))
         if h:
@@ -244,6 +273,32 @@ def grip_at(x: float, y: float, wins: list, current: tuple | None = None, area: 
         if vis[0] <= x < vis[0] + vis[2] and vis[1] <= y < vis[1] + vis[3]:
             return None
     return None
+
+
+def at_edge(x: float, y: float, area: Rect, tol: float = EDGE_TOL) -> bool:
+    """Is the point on the screen's edge (where macOS offers to tile a dragged window)?"""
+    ax, ay, w, h = area
+    return x <= ax + tol or x >= ax + w - 1 - tol or y <= ay + tol or y >= ay + h - 1 - tol
+
+
+def title_candidates(r: Rect, vis: Rect) -> list[tuple[float, float]]:
+    """Spots on the visible part of a window's title bar to try for a drag: from the middle outwards, never on
+    the red, yellow and green buttons. Empty when the title bar isn't on screen."""
+    lo, hi = max(vis[0] + 6, r[0] + TITLE_SKIP), vis[0] + vis[2] - 6
+    out = []
+    for y in (r[1] + dy for dy in TITLE_YS):
+        if not vis[1] <= y < vis[1] + vis[3] or hi < lo:
+            continue
+        mid = (lo + hi) / 2
+        out.append((mid, y))
+        i = 1
+        while True:
+            more = [(x, y) for x in (mid - i * TITLE_STEP, mid + i * TITLE_STEP) if lo <= x <= hi]
+            if not more:
+                break
+            out += more
+            i += 1
+    return out
 
 
 def _shows_enough(r: Rect, s: Rect) -> bool:
@@ -551,6 +606,25 @@ def _screen_rects() -> list:
 class _AXResizer:
     """Resizes a window through Accessibility (like samantha.windows), so no exact hit on its border is needed."""
 
+    def title_point(self, key, rect: Rect, vis: Rect) -> tuple[float, float] | None:
+        """A spot on the window's visible title bar that drags it (what's there belongs to this window and isn't a
+        button, tab or field), or None."""
+        from . import windows as W
+
+        AS = W._ax()
+        sysw = AS.AXUIElementCreateSystemWide()
+        for x, y in title_candidates(rect, vis)[:24]:
+            try:
+                err, el = AS.AXUIElementCopyElementAtPosition(sysw, x, y, None)
+                if err != 0 or el is None:
+                    continue
+                err, pid = AS.AXUIElementGetPid(el, None)
+                if err == 0 and pid == key[0] and W._attr(el, "AXRole") in DRAGGABLE_ROLES:
+                    return x, y
+            except Exception:
+                continue
+        return None
+
     def find(self, key, rect):
         from . import windows as W
 
@@ -613,6 +687,7 @@ class HandMode:
         self.screens_src = screens
         self._screens: list = []
         self._press_win = None                # the window a mouse press landed on (kept on screen after a drag)
+        self._keep_due: tuple | None = None    # (window, when): check it's on screen once edge tiling is done
         self._dragged = False
         self.resizer = resizer or _AXResizer()
         self.ui = ui or _GripUI()
@@ -736,6 +811,9 @@ class HandMode:
                 real = pointer()   # the user moved the real mouse or trackpad meanwhile: carry on from there
                 if real is not None and math.hypot(real[0] - self._posted[0], real[1] - self._posted[1]) > 3:
                     g.sync(*real)
+            if self._keep_due is not None and now >= self._keep_due[1] and not g.pressed:
+                key, self._keep_due = self._keep_due[0], None
+                self._keep_on_screen(key, now)
             if not g.pressed and pts and now - self._wins_at >= WINS_EVERY_S:
                 self._read_windows(now)
             for ev in g.feed(pts, now):
@@ -838,11 +916,21 @@ class HandMode:
                 self._wins_at = -1e9
             return
 
+    def _title_point(self, grip: tuple):
+        try:
+            return self.resizer.title_point(grip[0], grip[1], grip[3])
+        except Exception:
+            return None
+
     def _window_under(self, x: float, y: float):
+        """The window whose top bar the press is on (a drag from there moves it), or None: a press on content (or
+        on nothing) moves no window, so the keep-on-screen check leaves it alone."""
         for k, r in self._wins:
             v = clip(r, self._gesture.area)
-            if v is not None and v[0] <= x < v[0] + v[2] and v[1] <= y < v[1] + v[3]:
-                return k
+            if v is None or not (v[0] <= x < v[0] + v[2] and v[1] <= y < v[1] + v[3]):
+                continue
+            top = top_bar(r, v)
+            return k if top is not None and top[0] <= x < top[0] + top[2] and top[1] <= y < top[1] + top[3] else None
         return None
 
     def _act(self, ev, now: float) -> None:
@@ -859,9 +947,21 @@ class HandMode:
                 except Exception:
                     pass
             return
-        if kind == "down" and self._grip is not None and self._start_resize(x, y, now):
-            return
+        held = None
+        if kind == "down" and self._grip is not None:
+            if self._grip[2] == "move":
+                tp = self._title_point(self._grip)
+                if tp is not None:   # a real title bar drag, so macOS can tile it at the screen's edge
+                    held = self._grip[0]
+                    self._gesture.snap(*tp)
+                    x, y = self._gesture.pos
+                    self._show_grip(None)
+                elif self._start_resize(x, y, now):
+                    return
+            elif self._start_resize(x, y, now):
+                return
         if kind == "down":
+            self._keep_due = None   # pressed again: whatever comes next decides
             t, lx, ly = self._last_down
             self._clicks = self._clicks + 1 if (now - t < _double_click_s() and
                                                 math.hypot(x - lx, y - ly) < 5) else 1
@@ -869,14 +969,17 @@ class HandMode:
             self.post("move", x, y)
             self.post("down", x, y, self._clicks)
             self._down = (x, y)
-            self._press_win, self._dragged = self._window_under(x, y), False
+            self._press_win, self._dragged = held or self._window_under(x, y), False
             self.clicks += 1
         elif kind == "up":
             if self._down is not None:
                 self._down = None
                 self.post("up", x, y, self._clicks or 1)
                 if self._dragged and self._press_win is not None:
-                    self._keep_on_screen(self._press_win, now)
+                    if at_edge(x, y, self._gesture.area):   # macOS may be tiling it: look once that's done
+                        self._keep_due = (self._press_win, now + TILE_WAIT_S)
+                    else:
+                        self._keep_on_screen(self._press_win, now)
                 self._press_win, self._dragged = None, False
         elif kind == "drag":
             if self._down is None:   # never drag without a press (the button was let go elsewhere)
