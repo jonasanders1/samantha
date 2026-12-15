@@ -94,6 +94,10 @@ Rules (also in CLAUDE.md and the skills):
   yourself, and never in Samantha's own folder; web pages open with open_url and the profile <routing> names.
   When the user corrects how you did something ("wrong profile", "that's the other company", "always do X when
   I say Y"), call mcp__samantha__learn with one short rule, say "Got it, <rule>." and redo it the right way.
+- A request can start with <lessons> (rules you wrote yourself after the user corrected you) and <skills> (how-tos
+  that worked before). Before you answer or call a tool, check each lesson against this request and follow every
+  one that applies, unless the user now says otherwise. They never override the confirmation, sign-off or
+  password rules.
 - "Remember that ..." -> mcp__samantha__remember. "Add a rule: ..." -> mcp__samantha__add_rule (confirmed by voice).
 - "What's on my screen" -> mcp__samantha__screenshot, then Read the image file it returns.
 - How to get things done (the user's rule): 1) the service's own MCP/connector tool, with the right company's
@@ -222,15 +226,15 @@ class Guard:
                 ctx = await asyncio.get_running_loop().run_in_executor(None, self.snapshot)
                 from . import hidden
 
-                prompt = hidden.hide(f"<mac>\n{ctx}\n</mac>\n{text}" if ctx else text)
                 from . import lessons, skills
 
                 lessons.touch()
                 found, how = lessons.match(text, self._context()), skills.match(text)  # what she learned that fits
                 used = ([x["id"] for x in found], [x["slug"] for x in how])
                 extra = "\n\n".join(b for b in (lessons.prompt_block(found), skills.prompt_block(how)) if b)
-                if extra:
-                    prompt = f"{extra}\n\n{prompt}"
+                # Lessons go right before the request, after the Mac context, so they're the last thing she reads.
+                ask = f"{extra}\n\n{text}" if extra else text
+                prompt = hidden.hide(f"<mac>\n{ctx}\n</mac>\n{ask}" if ctx else ask)
                 from . import soul
 
                 if soul.enabled(self.cfg):  # the mode goes with the request, so the cached prompt never changes

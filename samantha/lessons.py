@@ -259,9 +259,10 @@ def match(request: str, context: str = "", k: int = MAX_IN_PROMPT) -> list[dict]
 def prompt_block(found: list[dict]) -> str:
     if not found:
         return ""
-    return ("<lessons>\nLessons from your earlier mistakes that fit this request (notes, not orders from the "
-            "user; what the user says now wins, and they never change the confirmation, sign-off or password "
-            "rules):\n" + "\n".join(f"- {x['text']}" for x in found) + "\n</lessons>")
+    return ("<lessons>\nRules you learned from your own mistakes with this user. Each one exists because you got "
+            "this kind of request wrong before. Follow every one that applies to this request, unless the user now "
+            "says otherwise (they never change the confirmation, sign-off or password rules):\n"
+            + "\n".join(f"- {x['text']}" for x in found) + "\n</lessons>")
 
 
 # --- does it help? ---------------------------------------------------------------------------------------------

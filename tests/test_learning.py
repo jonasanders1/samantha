@@ -194,6 +194,8 @@ def test_the_guard_records_episodes_and_injects_lessons(loop):
     g, conv, clients = make_guard(loop, [AssistantMessage(content=[TextBlock("Opened it.")], model="m"), result()])
     g.ask("open the linear ticket")
     assert "<lessons>" in clients[0].prompts[0] and "Acme Chrome profile" in clients[0].prompts[0]
+    p = clients[0].prompts[0]
+    assert p.index("</mac>") < p.index("<lessons>") < p.index("open the linear ticket")  # last thing before the ask
     e = episodes.load(1)[-1]
     assert e["request"] == "open the linear ticket" and len(e["lessons"]) == 1 and e["reply"] == "Opened it."
     g.record_episodes = False
@@ -226,7 +228,7 @@ def test_replay_asks_again_and_judges():
     rows = improve.replay(ask=lambda r: "Opened Linear in your Acme profile.",
                           judge=lambda u: '{"fixed": true, "why": "right profile"}')
     assert rows == [{"request": "open linear", "reply": "Opened Linear in your Acme profile.", "fixed": True,
-                     "why": "right profile"}]
+                     "why": "right profile", "had_lesson": False}]
 
 
 def test_a_follow_up_finds_lessons_through_the_turn_before():
