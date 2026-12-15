@@ -1,6 +1,7 @@
 """The live window (bottom centre): your words while you speak, then Samantha's status and her reply as she
-says it. Floats over everything on every Space and never takes focus. Main thread only; `show(state)` on
-every change and `tick()` ~8x a second (timer, bars, fade)."""
+says it. Floats over everything on every Space and never takes focus, except while you type to her
+(Cmd+Shift+Space turns the "You" line into a text field). Main thread only; `show(state)` on every change and
+`tick()` ~8x a second (timer, bars, fade)."""
 from __future__ import annotations
 
 import math
@@ -8,6 +9,7 @@ import time
 from typing import Callable
 
 import objc
+from Foundation import NSObject
 from AppKit import (NSAttributedString, NSBackingStoreBuffered, NSBezierPath, NSColor, NSEvent,
                     NSFloatingWindowLevel, NSFontAttributeName, NSForegroundColorAttributeName,
                     NSMakeRect, NSMutableAttributedString, NSPanel, NSScreen, NSTextField, NSView,
@@ -98,7 +100,34 @@ class SamLiveLogo(NSView):
 
 class SamLivePanel(NSPanel):
     def canBecomeKeyWindow(self):
-        return False
+        return bool(getattr(self, "typing", False))  # only while you type to her
+
+    def cancelOperation_(self, sender):  # Esc while typing
+        cb = getattr(self, "on_escape", None)
+        if cb:
+            cb()
+
+
+class _SendTarget(NSObject):
+    def send_(self, sender):
+        if self.on_send:
+            self.on_send()
+
+
+def _input_field():
+    from AppKit import NSFocusRingTypeNone
+
+    f = NSTextField.alloc().initWithFrame_(NSMakeRect(0, 0, TEXT_W, 24))
+    f.setBezeled_(False)
+    f.setDrawsBackground_(False)
+    f.setFocusRingType_(NSFocusRingTypeNone)
+    f.setFont_(font(17))
+    f.setTextColor_(color("text"))
+    f.setPlaceholderAttributedString_(NSAttributedString.alloc().initWithString_attributes_(
+        "Type to Samantha…", {NSFontAttributeName: font(17), NSForegroundColorAttributeName: color("hint")}))
+    f.cell().setScrollable_(True)
+    f.cell().setWraps_(False)
+    return f
 
 
 def _label(size=12, weight="regular", tint="secondary", lines=1, width=TEXT_W):
@@ -177,16 +206,74 @@ class LivePanel:
         self.dot = brand_dot()
         self.status = _label(12, tint="secondary")
         self.hint = _label(12, tint="hint")
-        for v in (self.you_label, self.you, self.her_label, self.her, self.logo, self.bars, self.dot,
+        self.input = _input_field()
+        self.input.setHidden_(True)
+        self.target = _SendTarget.alloc().init()
+        self.target.on_send = self._send
+        self.input.setTarget_(self.target)
+        self.input.setAction_("send:")
+        self.win.on_escape = self.stop_typing
+        for v in (self.you_label, self.you, self.input, self.her_label, self.her, self.logo, self.bars, self.dot,
                   self.status, self.hint):
             self.card.addSubview_(v)
         self.visible = False
+        self.typing = False
+        self.on_send: Callable[[str], None] | None = None
+        self.previous = None  # the app that had the keyboard before you started typing
+
+    # -- typing to her ---------------------------------------------------------------------------------
+    def start_typing(self, on_send: Callable[[str], None]) -> None:
+        """Turn the "You" line into a text field and take the keyboard (given back on Return or Esc)."""
+        import os
+
+        from AppKit import NSWorkspace
+
+        self.on_send, self.typing = on_send, True
+        self.win.typing = True
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        self.previous = front if front is not None and front.processIdentifier() != os.getpid() else None
+        self._layout()
+        self.win.setAlphaValue_(1.0)
+        self.visible = True
+        # A non-activating panel takes the keyboard with makeKeyWindow; activating the app first doesn't work
+        # from the background.
+        self.win.setBecomesKeyOnlyIfNeeded_(False)
+        self.win.orderFrontRegardless()
+        self.win.makeKeyWindow()
+        self.win.makeFirstResponder_(self.input)
+        editor = self.input.currentEditor()
+        if editor is not None:
+            editor.setInsertionPointColor_(color("accent"))
+        print(f"[type] typing in the live window (has the keyboard: {bool(self.win.isKeyWindow())})", flush=True)
+
+    def stop_typing(self) -> None:
+        if not self.typing:
+            return
+        self.typing = False
+        self.win.typing = False
+        self.input.setStringValue_("")
+        self.win.makeFirstResponder_(None)
+        self.win.resignKeyWindow()
+        prev, self.previous = self.previous, None
+        if prev is not None:
+            prev.activateWithOptions_(0)
+        if self.state.mode == "hidden" or self.state.finished:
+            self._fade(False)
+        else:
+            self._layout()
+
+    def _send(self) -> None:
+        text = str(self.input.stringValue() or "").strip()
+        cb = self.on_send
+        self.stop_typing()
+        if text and cb:
+            cb(text)
 
     # -- updates ---------------------------------------------------------------------------------------
     def show(self, state: LiveState) -> None:
         self.state = state
         self.bars.effort = state.effort
-        if state.mode == "hidden":
+        if state.mode == "hidden" and not self.typing:
             self._fade(False)
             return
         self._layout()
@@ -194,9 +281,9 @@ class LivePanel:
 
     def tick(self, level: float = 0.0) -> None:
         s = self.state
-        if not self.visible or s.mode == "hidden":
+        if not self.visible or s.mode == "hidden" or self.typing:
             return
-        if s.finished and time.time() - s.finished > LINGER_S and not self._hovered():
+        if s.finished and time.time() - s.finished > LINGER_S and not self._hovered() and not self.typing:
             self._fade(False)
             return
         if s.finished:
@@ -226,16 +313,23 @@ class LivePanel:
         s = self.state
         y = EDGE + PAD_TOP
         x = EDGE + PAD_X
-        self.you_label.setHidden_(not s.you and s.mode != "listening")
-        self.you.setHidden_(not s.you and s.mode != "listening")
-        if not self.you.isHidden():
+        typing = self.typing
+        self.input.setHidden_(not typing)
+        self.you_label.setHidden_(not typing and not s.you and s.mode != "listening")
+        self.you.setHidden_(typing or (not s.you and s.mode != "listening"))
+        if typing:
+            self.you_label.setFrame_(NSMakeRect(x, y, TEXT_W, 14))
+            y += 14 + 6
+            self.input.setFrame_(NSMakeRect(x - 2, y, TEXT_W + 2, 24))
+            y += 24 + 10
+        elif not self.you.isHidden():
             self.you_label.setFrame_(NSMakeRect(x, y, TEXT_W, 14))
             y += 14 + 6
             self.you.setAttributedStringValue_(you_text(s, 17 if s.mode == "listening" else 14))
             h = self.you.cell().cellSizeForBounds_(NSMakeRect(0, 0, TEXT_W, 10000)).height
             self.you.setFrame_(NSMakeRect(x, y, TEXT_W, h))
             y += h + 10
-        her = s.mode in ("thinking", "responding", "waiting")
+        her = s.mode in ("thinking", "responding", "waiting") and not (typing and s.finished)
         self.her_label.setHidden_(not her)
         self.her.setHidden_(not her)
         if her:
@@ -265,7 +359,9 @@ class LivePanel:
             "waiting": ("waiting", "Needs your OK", "Yes / No on the card, or tap and say it"),
             "responding": ("done", "Done" if s.finished else "Speaking",
                            "Click for the full answer" if s.finished else "Right ⌘ to interrupt"),
-        }[s.mode]
+        }.get(s.mode, ("accent", "", ""))
+        if typing:
+            dot_tint, label, hint = "accent", "Typing", "Return to send · Esc to cancel"
         self.dot.fill = color(dot_tint)
         self.dot.setNeedsDisplay_(True)
         sx = x + 26 + 12 + 12 * 7 + 14
@@ -276,7 +372,10 @@ class LivePanel:
         self.hint.sizeToFit()
         hw = self.hint.frame().size.width
         self.hint.setFrame_(NSMakeRect(EDGE + W - PAD_X - hw, y + 5, hw, 16))
-        if s.mode != "listening":
+        if typing:  # still: low violet bars, like a mic that's waiting
+            self.bars.mode, self.bars.history = "listening", [0.0] * 12
+            self.bars.setNeedsDisplay_(True)
+        elif s.mode not in ("listening", "hidden"):
             self.bars.step({"thinking": "thinking", "waiting": "thinking"}.get(s.mode, "speaking"), 0)
         height = y + row + PAD_BOTTOM + EDGE
         vf = NSScreen.mainScreen().visibleFrame()

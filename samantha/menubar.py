@@ -376,15 +376,13 @@ class SamanthaApp(rumps.App):
             trigger.on_type = lambda: self.ui(lambda: self.open_type_box(None))
 
     def open_type_box(self, _):
-        """Menu or Cmd+Shift+Space: a box to type to her (numbers, names she didn't catch, a yes/no)."""
-        if getattr(self, "type_box", None) is None:
-            from .type_box import TypeBox
-
-            self.type_box = TypeBox(on_send=self._typed)
-        if self.type_box.visible:
-            self.type_box.hide()
-            return
-        self.type_box.show(f"Waiting for your answer: {self._asking}" if self._asking else "")
+        """Menu or Cmd+Shift+Space: type to her in the live window (numbers, names she didn't catch, a yes/no).
+        Pressing it again while typing cancels."""
+        lp = self._live_panel()
+        if lp.typing:
+            lp.stop_typing()
+        else:
+            lp.start_typing(self._typed)
 
     def _typed(self, text: str) -> None:
         from . import typed

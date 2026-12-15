@@ -263,11 +263,11 @@ After a personal conversation she notes lasting facts about you in `me/facts.md`
 
 ## Norwegian, permissions, tone of voice
 
-- **Type instead of talking**: Cmd+Shift+Space (or menu > Type to Samantha…) opens a box; Return sends it, Esc
-  closes it (`samantha/type_box.py`, `trigger.type_shortcut`). Typed text goes in like speech, stops her if
+- **Type instead of talking**: Cmd+Shift+Space (or menu > Type to Samantha…) turns the "You" line of the live
+  window into a text field; Return sends, Esc cancels (`samantha/live_panel.py`, `trigger.type_shortcut`). Typed text goes in like speech, stops her if
   she's talking, and answers a yes/no question on screen. It's exact, so it's the way to give her a number or a
   name: a name typed right after a spoken request that got it wrong is added to the vocabulary with what it was
-  heard as (`samantha/typed.py`). When she answers a typed message with a question, the box opens again
+  heard as (`samantha/typed.py`). When she answers a typed message with a question, the text field opens again
   instead of the mic.
 
 - Talk to her in Norwegian or English, no switch. Parakeet (English) transcribes first; when it isn't sure it

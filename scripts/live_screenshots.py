@@ -55,3 +55,13 @@ feed.partial(long[:-40])
 feed.partial(long)
 lp.show(feed.state)
 shot("6-long-listening", level=0.12)
+
+# Typing to her (Cmd+Shift+Space): the "You" line becomes a text field.
+feed.done()
+lp.state.finished = 0
+lp.typing = True
+lp.win.typing = True
+lp.input.setStringValue_("Ring Per på 41 22 33 44")
+lp._layout()
+lp.snapshot(OUT / "live-7-typing.png")
+print("saved 7-typing")

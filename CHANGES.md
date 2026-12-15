@@ -2,9 +2,9 @@
 
 ## Type to Samantha (2026-12-15)
 
-- Cmd+Shift+Space or the menu opens a type box in her look. Typed text is handled like speech, interrupts her,
+- Cmd+Shift+Space or the menu turns the "You" line of the live window into a text field. Typed text is handled like speech, interrupts her,
   answers yes/no questions, and teaches the vocabulary a name she misheard in the request before. A question in
-  her answer to a typed message reopens the box instead of the mic.
+  her answer to a typed message reopens the text field instead of the mic.
 
 ## Norwegian speech, remembered permissions, tone of voice (2026-12-15)
 

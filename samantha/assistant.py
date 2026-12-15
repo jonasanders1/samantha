@@ -584,7 +584,7 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
         last_said[0] = said
         if time.monotonic() - hushed[0] < 5:
             return  # stopped by the user: no follow-up mic
-        if req_id == typed_req[0]:  # typed (maybe because talking isn't possible): a question reopens the box
+        if req_id == typed_req[0]:  # typed (maybe because talking isn't possible): a question reopens the text field
             if said.endswith("?") and getattr(trigger, "on_type", None):
                 trigger.on_type()
             return

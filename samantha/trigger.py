@@ -308,7 +308,7 @@ class PushToTalkTrigger:
         self._clean = False
         self.on_press = None
         self.on_any_press = None   # (key, is_stop_key): Esc or the shortcut stop a running UI action (samantha.uiax)
-        self.on_type = None        # the type-box shortcut (type_hotkey) was pressed: open the box to type to her
+        self.on_type = None        # the type shortcut (type_hotkey) was pressed: type to her in the live window
         self.type_hotkey = type_hotkey
         self._type_combo = None
         self.on_escape = None      # (held_long: bool): Esc pressed (False at once), held 1 s (True). Listen-only:
