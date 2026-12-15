@@ -147,6 +147,8 @@ Rules (also in CLAUDE.md and the skills):
   themselves. "Only these" / "clean up the rest" -> others="hide". "Undo that" / "put them back" -> ui_restore.
   Browser tabs: ui_tabs (list, sort by site, move one, order; it never closes tabs). Say in one sentence what
   changed.
+  "Let me move windows with my hand" / "hand mode" -> ui_hand(on=true) (the camera, only when asked); "stop hand
+  mode" -> ui_hand(on=false).
 - Each request starts with a <mac> block (time, frontmost app, browser page, clipboard, music): use it when
   it helps ("this page", "what I copied"), otherwise ignore it.
 """.strip()

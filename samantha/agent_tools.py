@@ -555,7 +555,19 @@ def layout_tools() -> list:
             return await run(tabs.order, app, win, a.get("tabs") or [])
         return await run(tabs.describe, app, win)
 
-    return [ui_windows, ui_arrange, ui_place, ui_restore, ui_tabs]
+    @tool("ui_hand", "Hand mode: the user moves windows with their hand in front of the camera (open hand = "
+          "pointer, close it over a window = grab, move, open = drop). on: true to turn it on ('let me move "
+          "windows with my hand', 'hand mode'), false to turn it off; leave out to say whether it's on. The camera "
+          "is only on while this is, and turns itself off after a few minutes without a hand.",
+          {"type": "object", "properties": {"on": {"type": "boolean"}}})
+    async def ui_hand(a):
+        from . import hands
+        from .tasks import notify_mac
+
+        on = a.get("on")
+        return await run(hands.toggle, None if on is None else bool(on), lambda s: notify_mac("Samantha", s))
+
+    return [ui_windows, ui_arrange, ui_place, ui_restore, ui_tabs, ui_hand]
 
 
 class _ToolHost:

@@ -122,3 +122,66 @@ def test_layout_tools_are_auto_allowed():
     g = Gate(confirm=lambda q: False)
     for name in ("ui_windows", "ui_arrange", "ui_place", "ui_restore", "ui_tabs"):
         assert g.auto(f"mcp__samantha__{name}", {"layout": "columns"})
+
+
+# -- hand mode: the gesture logic (no camera) -------------------------------------------------------------------
+from samantha import hands  # noqa: E402
+
+
+def hand(cx, cy, open_=True, size=0.1):
+    """Joints of a right hand at (cx, cy) in Vision's picture coordinates: fingers up, open or a fist."""
+    pts = {"Wrist": (cx, cy - size)}
+    for i, f in enumerate(hands.FINGERS):
+        x = cx + (i - 1.5) * size * 0.3
+        pts[f"{f}MCP"] = (x, cy)
+        pts[f"{f}Tip"] = (x, cy + size * 0.9) if open_ else (x, cy - size * 0.05)
+    return pts
+
+
+def test_openness_tells_a_fist_from_an_open_hand():
+    assert hands.openness(hand(0.5, 0.5, True)) > hands.OPEN_ABOVE
+    assert hands.openness(hand(0.5, 0.5, False)) < hands.CLOSED_BELOW
+    assert hands.openness({"Wrist": (0, 0)}) is None
+
+
+def test_camera_point_to_screen_is_mirrored_with_a_margin():
+    area = (0, 0, 1470, 956)
+    assert hands.to_screen(0.5, 0.5, area) == pytest.approx((734.5, 477.5))
+    x, _ = hands.to_screen(0.8, 0.5, area)   # the hand on the picture's right = the user's left
+    assert x < 734
+    assert hands.to_screen(0.99, 0.99, area) == (0, 0)  # the margin reaches the corner
+    assert hands.to_screen(0.01, 0.01, area) == (1469, 955)
+
+
+def test_close_grabs_move_drags_open_drops():
+    g = hands.Gesture((0, 0, 1000, 1000))
+    t = 0.0
+    kinds = []
+    def feed(pts):
+        nonlocal t
+        t += 0.033
+        kinds.extend(e[0] for e in g.feed(pts, t))
+    for _ in range(3):
+        feed(hand(0.5, 0.5, True))
+    assert "grab" not in kinds and kinds[-1] == "move"
+    feed(hand(0.5, 0.5, False))
+    feed(hand(0.5, 0.5, False))
+    assert "grab" not in kinds  # one or two frames could be noise
+    feed(hand(0.5, 0.5, False))
+    assert kinds.count("grab") == 1 and kinds[-1] == "drag"
+    for i in range(10):
+        feed(hand(0.5 - i * 0.02, 0.5, False))
+    assert kinds[-1] == "drag" and g.pos[0] > 500  # moved toward the user's right (mirrored)
+    for _ in range(3):
+        feed(hand(0.3, 0.5, True))
+    assert kinds.count("drop") == 1 and kinds[-1] == "move"
+
+
+def test_losing_the_hand_while_grabbing_drops_it():
+    g = hands.Gesture((0, 0, 1000, 1000))
+    for i in range(4):
+        g.feed(hand(0.5, 0.5, False), i * 0.03)
+    assert g.grabbing
+    assert g.feed(None, 0.2) == []
+    ev = g.feed(None, 1.0)
+    assert ev and ev[0][0] == "drop" and not g.grabbing

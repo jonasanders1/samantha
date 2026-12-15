@@ -32,6 +32,7 @@ cat > "$APP/Contents/Info.plist" <<PL
   <key>NSContactsUsageDescription</key><string>Samantha learns the names in your contacts so she hears them right. Only names, and they stay on this Mac.</string>
   <key>NSMicrophoneUsageDescription</key><string>Samantha listens for your voice commands. Audio stays on this Mac.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Samantha uses what your Mac is playing (videos, music) to filter it out of the microphone, so it only hears you. Nothing is recorded or sent anywhere.</string>
+  <key>NSCameraUsageDescription</key><string>Hand mode (only when you turn it on): Samantha watches your hand to move windows. Frames are read on this Mac and never kept or sent.</string>
   <key>NSAppleEventsUsageDescription</key><string>Samantha controls apps like Notes, Spotify and System Events when you ask it to.</string>
 </dict></plist>
 PL

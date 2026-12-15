@@ -13,3 +13,7 @@ rumps>=0.4               # menu bar app
 claude-agent-sdk>=0.2   # Claude Code bridge (ask_claude): uses your Claude Code login and MCP servers
 garminconnect==0.3.22   # Garmin: read-only health data (Connect Garmin… in the menu)
 pyobjc-framework-Contacts==13.1   # names only, for the automatic vocabulary
+pyobjc-framework-Vision==13.1      # hand mode: the hand's joints in each camera frame, on the Mac
+pyobjc-framework-AVFoundation==13.1
+pyobjc-framework-CoreMedia==13.1
+pyobjc-framework-libdispatch==13.1
