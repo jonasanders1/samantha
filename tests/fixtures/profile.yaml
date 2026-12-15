@@ -1,0 +1,15 @@
+# The test suite's made-up owner (tests/conftest.py points SAMANTHA_HOME at a temp copy).
+name: Alex
+projects:
+  globex:
+    aliases: [globecks, globe x]
+    dir: ~/code/globex
+    tools: [claude_ai_Sentry, claude_ai_Linear, claude_ai_Slack, claude_ai_Gmail, claude_ai_Google_Calendar,
+            claude_ai_Google_Drive, claude_ai_PostHog, claude_ai_ElevenLabs, linear-server, elevenlabs, sentry-globex]
+  acme:
+    dir: ~/code/acme
+    tools: [claude_ai_Meta_Ads, sentry-acme, github-acme, stripe-acme, inngest-acme]
+mail:
+  label: Acme
+  project: acme
+  keychain_service: samantha-test-mail

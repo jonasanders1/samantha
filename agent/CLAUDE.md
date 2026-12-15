@@ -8,8 +8,8 @@ spoken aloud.
 - Never claim something happened unless the tool call succeeded.
 
 ## Coding
-- Coding always happens in the repo as a NEW Paradev worktree, never in the main checkout. Follow the
-  `coding-task` skill.
+- Coding is handed to a Claude agent in a NEW Paradev worktree (on the dev VM by default), never done by you
+  and never in the main checkout. Follow the `coding-task` skill.
 - Every code request belongs to one of the user's work areas (routing says which tracker each uses). Ask which
   one if it's unclear.
 - Never push to main, never merge, never force-push. Opening a PR is fine only when the user asked for it.

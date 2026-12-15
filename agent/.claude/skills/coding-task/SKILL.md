@@ -1,37 +1,43 @@
 ---
 name: coding-task
-description: Use for ANY coding request (fix, build, change, refactor, review code in a repo). Creates a new Paradev worktree workspace and works there, never in the main checkout.
+description: Use for ANY coding request (fix, build, change, refactor, review code in a repo). Starts a Claude agent in a new Paradev worktree workspace (on the dev VM by default), never in the main checkout.
 ---
 
 # Coding task
 
-Coding always happens in a NEW Paradev worktree, never in the repo's main checkout.
+Coding always happens in a NEW Paradev worktree, done by a Claude agent running there (visible in Paradev),
+never in the repo's main checkout and never by you.
 
 1. Decide the work area (see <routing>: each one's Paradev project, repo and ticket tracker). If it's unclear,
    ask which one before doing anything.
-   Pick the machine: if the user has a dev VM / remote Paradev host (see the profile), coding runs THERE by
-   default, not on this Mac. `paradev hosts list --json` gives the host id; `paradev projects list --host <id>
-   --json` shows the projects set up on it. If the project is on that host, use `--host <id>` in every
-   command below instead of `--local`. Use `--local` only when the project isn't on the host, or the user
-   asks for this Mac.
+   Pick the machine: coding runs on the user's dev VM (the Paradev host named in the profile)
+   by default, never on this Mac. `paradev hosts list --json` gives the host ids; `paradev projects list --host
+   <id> --json` shows the projects on it. Use this Mac's host only when the project isn't on the VM, the VM is
+   offline, or the user asks for this Mac in so many words. "It's Mac-only code" (hand mode, menubar, voice) is
+   NOT a reason: the agent writes and unit-tests it on the VM, and the user tries it on the Mac after merge.
    Find the project id in that list (name, repo, path, id). If it isn't a Paradev project yet, say so and
    ask before creating one.
    A ticket mentioned ("fix SKR-123", "issue 42") is read from that project's tracker first; link the branch/PR
    to it. Never put one work area's tickets in another one's tracker.
 2. Pick a short branch name: `samantha/<what>` in kebab-case, e.g. `samantha/fix-flaky-tests`.
-3. Either
-   - hand it to a Paradev agent (preferred for bigger work, the user can watch it in Paradev):
-     `paradev ws create --host <host id> --project <id> --name "<Task name>" --branch samantha/<what> --agent claude --prompt "<full instructions>" --json`
-     (`--local` instead of `--host` only as above)
-     then report the workspace name; or
-   - do it yourself (only for a workspace on this Mac): `paradev ws create --local --project <id> --name
-     "<Task name>" --branch samantha/<what> --json`, read the workspace path from the JSON, and work ONLY
-     inside that path. Work on the VM is always handed to a Paradev agent there.
-4. Run the project's tests before saying it's done. Commit on the branch. Push / open a PR only if the user
+3. Hand it to a Claude agent in a new Paradev workspace, so the user can watch it there. ALWAYS with an agent and
+   a prompt: a workspace without one only shows its setup terminal, and nobody does the work.
+   `paradev ws create --host <host id> --project <id> --name "<Task name>" --branch samantha/<what> --agent claude --prompt "<full instructions>" --json`
+   If `paradev` isn't found, use the MCP tool mcp__plugin_paradev_paradev__workspaces_create with hostId,
+   projectId, name, branch, baseBranch (the repo's default branch) and
+   `agents: [{"agent": "claude", "prompt": "<full instructions>"}]` (never without `agents`).
+   Check the result lists the agent (`agents` not empty / a session or terminal for it). If it's empty, start it
+   with mcp__plugin_paradev_paradev__agents_create (workspaceId, hostId, agent "claude", prompt), or
+   `paradev agents run`. Never do the coding yourself in the worktree instead.
+   The prompt is the whole brief: what to change and why, the user's words, the repo's rules below (tests, commit
+   on the branch, push/PR only as step 4 says), and to end with a short summary.
+   Report the workspace name and the machine it runs on.
+4. The agent runs the project's tests before it's done. Commit on the branch. Push / open a PR only if the user
    asked for it, or the user's rules say how that repo ships (e.g. "push fixes straight to main": then push
    the worktree's commits to main, with no PR and no other branch). A PR always targets the repo's default
    branch, never whatever branch the main checkout happens to be on.
-5. Final spoken summary: what changed, test result, branch name.
+5. Spoken summary: what you handed off, to which machine and workspace. When asked later, read the agent's
+   session (sessions_read / terminals read) for what changed, the test result and the branch.
 
 Never edit files in the project's main checkout path, never switch its branch, never push to main unless the
 user's rules say that repo ships straight to main.

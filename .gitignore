@@ -17,14 +17,7 @@ agent/routing.md
 agent/learned.md
 agent/rules.md
 agent/vocabulary.yaml
-profile.yaml
-# The owner's own data lives in ~/Library/Application Support/Samantha (samantha/profile.py), never here
-agent/memory.md
-agent/routing.md
-agent/learned.md
-agent/rules.md
-agent/vocabulary.yaml
-profile.yaml
+/profile.yaml
 
 # Local renders, recordings and screenshots: they can show the owner's data
 samples/

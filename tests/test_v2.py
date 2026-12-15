@@ -1195,3 +1195,16 @@ def test_playwright_browsing_is_free():
     for t in ("browser_navigate", "browser_evaluate", "browser_click", "browser_type", "browser_snapshot"):
         assert run(gate.decide(f"mcp__playwright__{t}", {}))[0], t
     assert not run(gate.decide("mcp__playwright__browser_file_upload", {}))[0]
+
+
+def test_agent_env_puts_paradev_on_path(monkeypatch, tmp_path):
+    # Samantha.app starts with launchd's bare PATH; her Claude must still find `paradev` (~/.superset/bin).
+    from samantha.agent_tools import agent_env
+
+    (tmp_path / ".superset/bin").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    env = agent_env({"env": {"FOO": 1}})
+    assert env["FOO"] == "1"
+    assert env["PATH"].split(":")[0] == str(tmp_path / ".superset/bin")
+    assert env["PATH"].endswith("/usr/bin:/bin")

@@ -95,3 +95,46 @@ def no_real_translation(monkeypatch):
     from samantha import language
 
     monkeypatch.setattr(language, "to_english", lambda text: None)
+
+
+# On the Linux dev VM (where Samantha's coding agents run) the Mac-only packages aren't installed. A test that needs
+# one is skipped there instead of failing, so the rest of the suite still says whether a change is good.
+MAC_ONLY = ("objc", "AppKit", "Foundation", "Quartz", "ApplicationServices", "Vision", "AVFoundation", "CoreMedia",
+            "Contacts", "pynput", "rumps", "mlx", "parakeet_mlx", "mlx_audio", "sounddevice")
+
+
+def _mac_only_missing(exc) -> bool:
+    return (sys.platform != "darwin" and isinstance(exc, ImportError)
+            and (getattr(exc, "name", None) or "").split(".")[0] in MAC_ONLY)
+
+
+# Test files that import a Mac-only module at the top (the panel's AppKit views).
+collect_ignore = [] if sys.platform == "darwin" else ["test_cards.py", "test_markdown_view.py"]
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    rep = outcome.get_result()
+    if call.excinfo is not None and rep.failed and _mac_only_missing(call.excinfo.value):
+        rep.outcome = "skipped"
+        rep.longrepr = (str(item.path), item.location[1] or 0, f"needs the Mac ({call.excinfo.value.name})")
+
+
+# Tests that need the Mac itself (PortAudio, the Accessibility API, the wake-word model) but catch the error inside.
+MAC_ONLY_TESTS = {
+    "test_llm.py::test_multi_action_runs_both_tools",
+    "test_llm.py::test_identical_call_is_not_run_twice",
+    "test_uiax.py::test_ui_do_stops_before_send_and_never_presses_it",
+    "test_v2.py::test_record_ptt_discards_cancelled_and_keeps_held",
+    "test_v2.py::test_toggle_records_through_silence_until_second_tap",
+    "test_voice_wake.py::test_the_shipped_model_is_quiet_on_silence_and_noise",
+}
+
+
+def pytest_collection_modifyitems(config, items):
+    if sys.platform == "darwin":
+        return
+    for item in items:
+        if f"{item.path.name}::{item.name}" in MAC_ONLY_TESTS:
+            item.add_marker(pytest.mark.skip(reason="needs the Mac"))

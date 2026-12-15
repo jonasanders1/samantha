@@ -1,19 +1,20 @@
-# Core (Apple Silicon Mac, Python 3.11+)
+# Core (Apple Silicon Mac, Python 3.11+). Mac-only packages carry a darwin marker so a Linux dev VM can
+# install the rest and run the tests.
 ollama>=0.6
-parakeet-mlx>=0.8
-mlx-audio>=0.6
+parakeet-mlx>=0.8; sys_platform == "darwin"
+mlx-audio>=0.6; sys_platform == "darwin"
 misaki[en]>=0.9          # Kokoro's English text-to-phoneme step
 onnxruntime>=1.18        # runs Silero VAD without PyTorch
 sounddevice>=0.5
 numpy>=1.26
 pyyaml>=6
-pynput>=1.8              # global hotkey
-rumps>=0.4               # menu bar app
+pynput>=1.8; sys_platform == "darwin"   # global hotkey
+rumps>=0.4; sys_platform == "darwin"   # menu bar app
 # silero-vad is installed separately with --no-deps (see setup.sh) so PyTorch is not pulled in.
 claude-agent-sdk>=0.2   # Claude Code bridge (ask_claude): uses your Claude Code login and MCP servers
 garminconnect==0.3.22   # Garmin: read-only health data (Connect Garmin… in the menu)
-pyobjc-framework-Contacts==13.1   # names only, for the automatic vocabulary
-pyobjc-framework-Vision==13.1      # hand mode: the hand's joints in each camera frame, on the Mac
-pyobjc-framework-AVFoundation==13.1
-pyobjc-framework-CoreMedia==13.1
-pyobjc-framework-libdispatch==13.1
+pyobjc-framework-Contacts==13.1; sys_platform == "darwin"   # names only, for the automatic vocabulary
+pyobjc-framework-Vision==13.1; sys_platform == "darwin"   # hand mode: the hand's joints in each camera frame, on the Mac
+pyobjc-framework-AVFoundation==13.1; sys_platform == "darwin"
+pyobjc-framework-CoreMedia==13.1; sys_platform == "darwin"
+pyobjc-framework-libdispatch==13.1; sys_platform == "darwin"

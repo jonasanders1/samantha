@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
+from pathlib import Path
 from typing import Any, Callable
 
 from . import hidden, profile
@@ -247,6 +249,17 @@ def context_tools(snapshot: Callable[[], str]) -> list:
             transit, fiken, bring, archive_merged_worktree]
 
 
+def agent_env(cfg: dict) -> dict[str, str]:
+    """Env for Samantha's Claude. Launched from Samantha.app, PATH is the bare launchd one, which has no `paradev`
+    (it lives in ~/.superset/bin): without it the coding skill fell back to a Paradev workspace with no agent in it."""
+    env = {k: str(v) for k, v in (cfg.get("env") or {}).items()}
+    base = env.get("PATH") or os.environ.get("PATH") or "/usr/bin:/bin:/usr/sbin:/sbin"
+    extra = [str(Path.home() / d) for d in (".superset/bin", ".local/bin")] + ["/opt/homebrew/bin", "/usr/local/bin"]
+    parts = base.split(":")
+    env["PATH"] = ":".join([d for d in extra if d not in parts and Path(d).is_dir()] + parts)
+    return env
+
+
 def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,
                   partial: bool, resume: str | None = None, max_turns: int | None = None,
                   setting_sources: list[str] | None = None, exclude: list[str] | None = None,
@@ -272,7 +285,7 @@ def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model:
         include_partial_messages=partial,
         add_dirs=[str(p) for p in cfg.get("add_dirs", [])],
         resume=resume,
-        env={k: str(v) for k, v in (cfg.get("env") or {}).items()},
+        env=agent_env(cfg),
         # A screenshot read back as an image is ~0.5 MB of base64 in one message; the default 1 MB cap crashed a turn.
         max_buffer_size=32 * 1024 * 1024,
         agents=agents or None,
