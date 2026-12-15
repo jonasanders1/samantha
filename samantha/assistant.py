@@ -520,6 +520,7 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
 
     live = live or LiveFeed(enabled=False)
     follow = threading.Event()
+    from . import typed as typed_box
     from .intent import real_request
     from .trigger import strip_name
 
@@ -528,6 +529,7 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
     names = [n for n in ((cfg.get("trigger") or {}).get("names") or ["samantha"]) if n != "jarvis"]
     last_said = [""]       # her last reply: did it end with a question?
     current = [0]          # id of the latest request: only its answer reports timing / opens the follow-up
+    typed_req = [-1]       # id of the latest typed request: its follow-up is the type box, not the mic
     res_heard = [0.0]
     asking = [None]        # the yes/no question on screen right now
     hushed = [0.0]         # when Esc / an interrupt last stopped her
@@ -536,7 +538,7 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
 
     class _Either:  # abort a recording on a key press or on Esc
         def is_set(self) -> bool:
-            return trigger.pressed.is_set() or esc_stop.is_set()
+            return trigger.pressed.is_set() or esc_stop.is_set() or typed_box.has()
 
     def interrupt(why: str, everything: bool = False) -> bool:
         """Stop her now: speech, the answer being worked on, the mic, a follow-up, an open question (= no).
@@ -582,27 +584,39 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
         last_said[0] = said
         if time.monotonic() - hushed[0] < 5:
             return  # stopped by the user: no follow-up mic
+        if req_id == typed_req[0]:  # typed (maybe because talking isn't possible): a question reopens the box
+            if said.endswith("?") and getattr(trigger, "on_type", None):
+                trigger.on_type()
+            return
         if follow_up_s > 0 and (follow_mode() == "always" or (follow_mode() == "question" and said.endswith("?"))):
             time.sleep(0.6)  # let the last word die away in the room before the mic opens
             follow.set()
 
-    def run_command(text: str, heard_at: float) -> bool:
+    def run_command(text: str, heard_at: float, was_typed: bool = False) -> bool:
         """False = quit."""
-        if QUIT.match(text):
+        if QUIT.match(text) and not was_typed:
             speaker.stop()
             speaker.speak("Goodbye.")
             speaker.wait()
             return False
-        if echo_of(text, spoken_recently(speaker)) or echo_of(text, [" ".join(spoken_recently(speaker))]):
-            print(f"   {DIM}(ignored my own voice: {text}){RESET}")
-            return True
-        you_said(text)
+        if was_typed:
+            learned = typed_box.learn_from(text)
+            if learned:
+                print(f"   {DIM}[vocabulary: learned {', '.join(learned)}]{RESET}", flush=True)
+        else:
+            if echo_of(text, spoken_recently(speaker)) or echo_of(text, [" ".join(spoken_recently(speaker))]):
+                print(f"   {DIM}(ignored my own voice: {text}){RESET}")
+                return True
+            typed_box.heard(text)
+        you_said(text + (" (typed)" if was_typed else ""))
         live.heard(text)
         speaker.reset_timer()
         status("thinking")
         res_heard[0] = heard_at
         current[0] += 1
         req = current[0]
+        if was_typed:
+            typed_req[0] = req
         lane = samantha.handle(text, heard_at=heard_at, on_done=lambda res: answered(res, req))
         if lane != "guard":
             if lane == "stop":
@@ -667,7 +681,7 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
 
             def watch():
                 while not stop.is_set():
-                    if q.done.is_set() or trigger.pressed.is_set():
+                    if q.done.is_set() or trigger.pressed.is_set() or typed_box.has():
                         stop.set()
                         return
                     time.sleep(0.1)
@@ -680,6 +694,8 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
             status("waiting")
             if q.done.is_set():
                 return None
+            if typed_box.has():
+                return typed_box.take()
             if "aborted" not in tm and len(audio):
                 text = listener.transcribe(audio)
                 if text:
@@ -689,6 +705,8 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
             while time.time() < end:
                 if q.done.is_set():
                     return None
+                if typed_box.has():
+                    return typed_box.take()
                 if trigger.wait(timeout=0.2):
                     if q.done.is_set():
                         return None
@@ -696,7 +714,11 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
                     return text or ""
             return ""
         time.sleep(0.2)
+        if typed_box.has():
+            return typed_box.take()
         audio, _ = listener.record()
+        if typed_box.has():
+            return typed_box.take()
         return listener.transcribe(audio) if len(audio) else ""
 
     toggle_answer = toggle
@@ -746,6 +768,16 @@ def _push_loop(cfg, samantha, conv, listener, speaker, trigger, status, listen_a
         if conv.pending() and not samantha.busy and not speaker.speaking:
             for n in conv.take_news():
                 speaker.speak(n)
+        text = typed_box.take()
+        if text is not None:  # typed in the type box: like a spoken request, exact, and it stops her talking
+            if speaker.speaking or samantha.busy:
+                interrupt("typed")
+            follow.clear()
+            esc_stop.clear()
+            live.listening()
+            if not run_command(text, time.perf_counter(), was_typed=True):
+                break
+            continue
         try:
             pressed = trigger.wait(timeout=0.2)
         except KeyboardInterrupt:

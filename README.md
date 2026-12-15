@@ -25,7 +25,7 @@
 
 | | |
 | --- | --- |
-| 🎙️ **Hands-free** | "Hey Samantha" wake word (a ~200k-weight on-device model), or tap Right ⌘. Interrupt her by talking. |
+| 🎙️ **Hands-free, or type** | "Hey Samantha" wake word (a ~200k-weight on-device model), or tap Right ⌘. Interrupt her by talking. ⌘⇧Space to type instead. |
 | 🇳🇴 **English or Norwegian** | Parakeet hears English; when it isn't sure, NB-Whisper listens again. She always answers in English. |
 | 🧠 **Claude Code as the brain** | One fast guard session answers and plans; up to 3 background workers do the long jobs. |
 | 🖱️ **Uses any Mac app** | Reads windows through Accessibility, clicks, fills and types, like a browser agent for the whole Mac. |
@@ -262,6 +262,13 @@ After a personal conversation she notes lasting facts about you in `me/facts.md`
 (`samantha/learn.py`, Haiku through your Claude Code login). Menu > Privacy turns either off and opens the file.
 
 ## Norwegian, permissions, tone of voice
+
+- **Type instead of talking**: Cmd+Shift+Space (or menu > Type to Samantha…) opens a box; Return sends it, Esc
+  closes it (`samantha/type_box.py`, `trigger.type_shortcut`). Typed text goes in like speech, stops her if
+  she's talking, and answers a yes/no question on screen. It's exact, so it's the way to give her a number or a
+  name: a name typed right after a spoken request that got it wrong is added to the vocabulary with what it was
+  heard as (`samantha/typed.py`). When she answers a typed message with a question, the box opens again
+  instead of the mic.
 
 - Talk to her in Norwegian or English, no switch. Parakeet (English) transcribes first; when it isn't sure it
   heard English (mean confidence under `stt.norwegian_below`), NB-Whisper (`stt.norwegian_model`, the National

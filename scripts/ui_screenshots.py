@@ -41,6 +41,19 @@ p.info("Acme deck is done",
        "marked in green on slides 4 and 6.")
 p.snapshot(OUT / "tasks-and-result.png")
 
+# The type box: typing to her instead of talking.
+from samantha.type_box import TypeBox  # noqa: E402
+
+tb = TypeBox(on_send=lambda text: None)
+tb.win.setAlphaValue_(0.0)
+tb.field.setStringValue_("Ring Per på 41 22 33 44")
+tb._build()
+tb.snapshot(OUT / "type-box.png")
+tb.field.setStringValue_("")
+tb.show("Waiting for your answer: Should I send Per an email with today's meeting notes?")
+tb.snapshot(OUT / "type-box-answer.png")
+tb.hide()
+
 # Menu bar: the icon states on a dark menu strip.
 W, H = 520, 120
 img = NSImage.alloc().initWithSize_(NSMakeSize(W, H))

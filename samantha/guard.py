@@ -242,6 +242,11 @@ class Guard:
                 from . import language
 
                 said = f"(Spoken in Norwegian; answer in English.)\n{text}" if language.is_norwegian(text) else text
+                from . import typed as typed_box
+
+                if typed_box.was_typed(text):  # names, numbers and spelling are exact; often fixes a mishearing
+                    said = ("(Typed, not spoken: names, numbers and spelling are exactly as written. If it fixes a "
+                            "word in the previous request, redo that request with it.)\n" + said)
                 ask = f"{extra}\n\n{said}" if extra else said
                 prompt = hidden.hide(f"<mac>\n{ctx}\n</mac>\n{ask}" if ctx else ask)
                 from . import soul

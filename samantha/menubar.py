@@ -133,6 +133,9 @@ class SamanthaApp(rumps.App):
         key = SHORTCUT_PRESETS.get(hk, hk)
         self.state_item = rumps.MenuItem(LABELS["loading"])
         self.talk_item = rumps.MenuItem(f"Talk now  (or tap {key})", callback=self.talk)
+        self.type_item = rumps.MenuItem("Type to Samantha…  (\u2318\u21e7Space)" if tc.get("type_shortcut", "<cmd>+<shift>+<space>")
+                                        == "<cmd>+<shift>+<space>" else "Type to Samantha…", callback=self.open_type_box)
+        self._asking = ""
         self.pause_item = rumps.MenuItem("Pause the shortcut" if push else "Pause listening for her name",
                                          callback=self.toggle_pause)
         self.wake_item = rumps.MenuItem("Listen for \u201cHey Samantha\u201d", callback=self.toggle_voice_wake)
@@ -199,7 +202,7 @@ class SamanthaApp(rumps.App):
         self.follow_item.state = str(tc.get("follow_up", "always")) != "off"
         self.task_lines: list[str] = []
         self._tasks_dirty = False
-        self.menu = [self.state_item, None, self.talk_item, self.wake_item, self.wake_pause_item, self.pause_item, self.shortcut_item, self.live_item] + ([self.soul_item] if self.soul_item else []) + [self.ui_mode_item, self.privacy_item, self.follow_item, None, self.mic_item, self.mic_auto_item, None, self.tasks_item, None,
+        self.menu = [self.state_item, None, self.talk_item, self.type_item, self.wake_item, self.wake_pause_item, self.pause_item, self.shortcut_item, self.live_item] + ([self.soul_item] if self.soul_item else []) + [self.ui_mode_item, self.privacy_item, self.follow_item, None, self.mic_item, self.mic_auto_item, None, self.tasks_item, None,
                      self.spotify_item, self.garmin_item, self.imap_mail_item, self.login_item, "Set up permissions…", "Open transcript", "Open log", "Edit vocabulary…", "Refresh vocabulary now", "Learned rules…", None, "Quit Samantha"]
         threading.Thread(target=self._spotify_status, daemon=True).start()
         threading.Thread(target=self._garmin_status, daemon=True).start()
@@ -369,6 +372,24 @@ class SamanthaApp(rumps.App):
 
     def _ready(self, trigger):
         self.trigger = trigger
+        if hasattr(trigger, "on_type"):
+            trigger.on_type = lambda: self.ui(lambda: self.open_type_box(None))
+
+    def open_type_box(self, _):
+        """Menu or Cmd+Shift+Space: a box to type to her (numbers, names she didn't catch, a yes/no)."""
+        if getattr(self, "type_box", None) is None:
+            from .type_box import TypeBox
+
+            self.type_box = TypeBox(on_send=self._typed)
+        if self.type_box.visible:
+            self.type_box.hide()
+            return
+        self.type_box.show(f"Waiting for your answer: {self._asking}" if self._asking else "")
+
+    def _typed(self, text: str) -> None:
+        from . import typed
+
+        typed.submit(text)
 
     def _panel(self):
         if getattr(self, "panel", None) is None:
@@ -507,8 +528,10 @@ class SamanthaApp(rumps.App):
     def _on_question(self, q):
         """From the voice thread: show (or hide, q=None) the details of a yes/no question with buttons."""
         if q is None:
+            self._asking = ""
             self.ui(lambda: self._panel().hide())
             return
+        self._asking = q.text
         from .conversation import Conversation
 
         def answer(yes: bool):

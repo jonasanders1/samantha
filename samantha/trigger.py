@@ -262,7 +262,8 @@ def make_trigger(cfg: dict, device=None):
     if mode == "enter":
         return EnterTrigger()
     if mode == "push":
-        return PushToTalkTrigger(cfg.get("shortcut") or "<cmd_r>", toggle=cfg.get("press", "toggle") == "toggle")
+        return PushToTalkTrigger(cfg.get("shortcut") or "<cmd_r>", toggle=cfg.get("press", "toggle") == "toggle",
+                                 type_hotkey=cfg.get("type_shortcut", "<cmd>+<shift>+<space>") or "")
     try:
         return HotkeyTrigger(cfg.get("hotkey", "<alt_r>"))
     except Exception as e:
@@ -296,7 +297,8 @@ class PushToTalkTrigger:
 
     HOLD_S = 0.35
 
-    def __init__(self, hotkey: str = "<cmd_r>", listener_factory=None, toggle: bool = True):
+    def __init__(self, hotkey: str = "<cmd_r>", listener_factory=None, toggle: bool = True,
+                 type_hotkey: str = "<cmd>+<shift>+<space>"):
         self.hotkey = hotkey
         self.toggle = toggle   # tap = on, tap again = off (no cut-off when you pause); False = stop at silence
         self.state = "idle"
@@ -306,6 +308,9 @@ class PushToTalkTrigger:
         self._clean = False
         self.on_press = None
         self.on_any_press = None   # (key, is_stop_key): Esc or the shortcut stop a running UI action (samantha.uiax)
+        self.on_type = None        # the type-box shortcut (type_hotkey) was pressed: open the box to type to her
+        self.type_hotkey = type_hotkey
+        self._type_combo = None
         self.on_escape = None      # (held_long: bool): Esc pressed (False at once), held 1 s (True). Listen-only:
         self._esc_timer = None     # the key still reaches the app in front.
         self.paused = False
@@ -340,6 +345,11 @@ class PushToTalkTrigger:
                 self._combo = None
                 self._target = getattr(keyboard.Key, hotkey.strip("<>"), None) or keyboard.KeyCode.from_char(
                     hotkey.strip("<>"))
+            try:
+                self._type_combo = keyboard.HotKey(keyboard.HotKey.parse(self.type_hotkey), self._type_fired) \
+                    if self.type_hotkey else None
+            except Exception:  # noqa: BLE001  (a bad type_hotkey must not take the talk shortcut down)
+                self._type_combo = None
             factory = listener_factory or (lambda **kw: keyboard.Listener(**kw))
             self._listener = factory(on_press=self._on_press, on_release=self._on_release)
             self._listener.daemon = True
@@ -380,7 +390,18 @@ class PushToTalkTrigger:
             self._esc_timer.cancel()
             self._esc_timer = None
 
+    def _type_fired(self) -> None:
+        if self.state == "down":
+            self.state = "cancel"  # Right Command was part of the type shortcut: not a recording
+        if self.on_type is not None:
+            try:
+                self.on_type()
+            except Exception:  # noqa: BLE001
+                pass
+
     def _on_press(self, key) -> None:
+        if self._type_combo is not None:
+            self._type_combo.press(self._canonical(key))
         if str(key) == "Key.esc":
             self._escape_down()
         if self.on_any_press is not None:
@@ -402,6 +423,8 @@ class PushToTalkTrigger:
             self.state = "cancel"   # it was Cmd+C or similar, not for Samantha
 
     def _on_release(self, key) -> None:
+        if self._type_combo is not None:
+            self._type_combo.release(self._canonical(key))
         if str(key) == "Key.esc":
             self._escape_up()
         if self._combo is not None:

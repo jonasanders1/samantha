@@ -87,6 +87,7 @@ tts:
 trigger:
   mode: push                      # push = keyboard shortcut (mic closed otherwise) | always = say "Samantha" | hotkey | wakeword | enter
   shortcut: <cmd_r>               # push mode key. Also <alt_r>, <ctrl_r>, <ctrl>+<alt>+<space>
+  type_shortcut: <cmd>+<shift>+<space>   # opens the box to type to her instead of talking ("" = off)
   press: toggle                   # toggle = tap to start, tap again to stop (pause as long as you like) | auto = stop when you go quiet
   max_listen_s: 180               # a toggle recording stops by itself after this long
   voice_wake: true                # push mode: say "Hey Samantha" to start a turn (tiny always-on detector; menu bar switch)
