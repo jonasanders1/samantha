@@ -220,6 +220,31 @@ she can read a one-time code aloud, since speech is local. Screenshots are not f
 After a personal conversation she notes lasting facts about you in `me/facts.md` in her home folder
 (`samantha/learn.py`, Haiku through your Claude Code login). Menu > Privacy turns either off and opens the file.
 
+## She learns from her mistakes
+
+Every request is an episode (`data/episodes/`). How it went is read from what you do next: you stop her
+(cancelled), it errors or she gives up (failed), you correct her within three minutes ("no, I meant...",
+"nei, ...") or ask for the same thing again (retried). After a miss, Haiku reads the miss and the fix and writes
+one lesson, a short rule plus the words that say when it applies, into `learning/lessons.jsonl`
+(`samantha/lessons.py`). The next request that fits gets that lesson in its prompt, and so does a background
+task. When the fix took several steps, it can also become a skill (`learning/skills/<name>/SKILL.md`,
+`samantha/skills.py`), which stays on trial until a request that used it goes well.
+
+- A lesson that would weaken a safety rule (asking before send, delete, pay or sign-in, the sign-off line,
+  passwords) is held and never used. One that holds a secret is dropped.
+- A lesson that says the same as one she already has confirms it. One about the same thing replaces it, and the
+  old one is archived, never deleted.
+- Lessons that keep getting corrected become "suspect" and stop being used.
+- When there are more than 30 lessons and you've been quiet for ten minutes, or when you say "tidy up what
+  you've learned", Sonnet merges overlapping lessons.
+- "How are you improving?" gives the week's score against the week before. "Undo the last thing you learned"
+  takes back the newest lesson, fact, rule or skill. Every change is journalled in `learning/journal.jsonl` and
+  committed to the folder's git history. Menu > Privacy has the review page and an undo item.
+- `python -m samantha.improve score|report|review|undo|tidy|replay`. `replay` asks the guard the requests she
+  got wrong again, in dry-run, and checks whether she'd still miss them.
+
+`agent.learn_from_mistakes`, `agent.tidy_model`.
+
 ## Your data stays out of the repo
 
 Everything about you lives in Samantha's home folder, `~/Library/Application Support/Samantha/`
@@ -232,10 +257,10 @@ Everything about you lives in Samantha's home folder, `~/Library/Application Sup
 | `people/people.yaml` | who's who: relation or role, which area, how to reach them |
 | `rules/` | `routing.md` (deciding between areas), `rules.md` (added by voice), `learned.md` (corrections) |
 | `vocabulary/` | `words.yaml` (your words and their mishearings), `auto.yaml` (filled daily from Contacts, Slack...) |
-| `learning/` | what she learns on her own |
+| `learning/` | what she learns on her own: `lessons.jsonl`, `skills/`, `journal.jsonl` (every change, for undo), `review.md` |
 | `integrations/` | `worker-mcp.json`, `mail.yaml` |
 | `settings/` | `config.yaml` (menu and voice settings, on top of the repo's defaults), `private-words.txt` |
-| `data/` | history she keeps: finished task reports, episodes |
+| `data/` | history she keeps: finished task reports, `episodes/` (every request and how it went), `replay/` (requests she got wrong, for re-testing) |
 | `logs/`, `run/` | transcripts and timings; lock files |
 
 The folder is a local git repo with no remote (`data/`, `logs/` and `run/` are left out), so every change can be

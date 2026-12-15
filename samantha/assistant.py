@@ -54,6 +54,11 @@ class Assistant:
         hidden.ENABLED[0] = bool(acfg.get("hide_secrets", True))  # secrets -> [SECRET_n] before Claude sees them
         learn.ENABLED[0] = bool(acfg.get("learn", True))  # pick up lasting facts after personal exchanges
         learn.MODEL[0] = str(acfg.get("learn_model") or "haiku")
+        from . import lessons
+
+        lessons.ENABLED[0] = bool(acfg.get("learn_from_mistakes", True))  # lessons and skills from corrections
+        lessons.MODEL[0] = str(acfg.get("learn_model") or "haiku")
+        lessons.TIDY_MODEL[0] = str(acfg.get("tidy_model") or "sonnet")
         if not conv.notify_set:
             conv.notify = notify_mac if acfg.get("notifications", True) else (lambda a, b: None)
         log_dir = config_mod.logs_dir(cfg)

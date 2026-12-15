@@ -216,12 +216,21 @@ class Guard:
             self._project_at = time.monotonic()
             t0 = time.perf_counter()
             res = TurnResult()
+            used: tuple[list, list] = ([], [])
             try:
                 client = await self._ensure()
                 ctx = await asyncio.get_running_loop().run_in_executor(None, self.snapshot)
                 from . import hidden
 
                 prompt = hidden.hide(f"<mac>\n{ctx}\n</mac>\n{text}" if ctx else text)
+                from . import lessons, skills
+
+                lessons.touch()
+                found, how = lessons.match(text), skills.match(text)  # what she learned that fits this request
+                used = ([x["id"] for x in found], [x["slug"] for x in how])
+                extra = "\n\n".join(b for b in (lessons.prompt_block(found), skills.prompt_block(how)) if b)
+                if extra:
+                    prompt = f"{extra}\n\n{prompt}"
                 from . import soul
 
                 if soul.enabled(self.cfg):  # the mode goes with the request, so the cached prompt never changes
@@ -247,6 +256,7 @@ class Guard:
                 res.seconds = time.perf_counter() - t0
                 self.last = res
                 self._log(text, res)
+                self._episode(text, res, *used)
             if not res.error and res.sentences:  # learn lasting facts from this exchange, in the background
                 from . import learn
 
@@ -254,6 +264,26 @@ class Guard:
             if on_done:
                 on_done(res)
             return res
+
+    _prev_ep: dict | None = None
+    record_episodes = True  # off for replays, so a test run never teaches her anything
+
+    def _episode(self, text: str, res: TurnResult, lesson_ids: list, skill_slugs: list) -> None:
+        """Record this turn; learn from the one before if this one corrects, repeats or follows a failure of it."""
+        if not self.record_episodes:
+            return
+        try:
+            from . import episodes, lessons, skills
+
+            if self._prev_ep is None:
+                self._prev_ep = (episodes.recent(1) or [None])[-1]
+            ep = episodes.record(text, res, lessons=lesson_ids, skills=skill_slugs)
+            prev, self._prev_ep = self._prev_ep, ep
+            if prev and prev.get("skills"):
+                skills.record_outcome(prev["skills"], episodes.outcome(prev, ep))
+            lessons.after_turn(ep, prev)
+        except Exception as e:  # noqa: BLE001 - learning never breaks a turn
+            print(f"Episode not recorded: {e!r}"[:200], flush=True)
 
     async def _interrupt(self):
         """Stop the running turn and read what's left of it, so the next question starts clean."""

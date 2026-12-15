@@ -27,7 +27,7 @@ SAMANTHA_AUTO = {
     "open_app", "open_url", "search_web", "set_volume", "toggle_dark_mode", "create_note", "spotify_control",
     "spotify_play_uri", "open_note", "open_file", "run_shortcut", "get_time_or_date", "get_battery", "set_timer", "cancel_timer", "list_claude_sessions",
     "start_task", "rename_task", "list_tasks", "task_status", "cancel_task", "message_task", "mac_context", "screenshot",
-    "remember", "forget_learned", "add_word", "learn", "read_note", "quit_app", "edit_note", "garmin",
+    "remember", "forget_learned", "add_word", "learn", "learning_report", "undo_learning", "tidy_learning", "read_note", "quit_app", "edit_note", "garmin",
     "imap_mail_find_person", "imap_mail_recent", "imap_mail_draft", "mac_calendar_events",  # reading the IMAP mail and saving drafts
 }
 # Other apps' tools (calendar, notes, Spotify, Linear...) run without asking unless they send, delete or cost money.
@@ -597,6 +597,8 @@ class TurnResult:
     error: str | None = None
     session_id: str | None = None
     seen_ids: set = field(default_factory=set)
+    tool_errors: list[str] = field(default_factory=list)  # "tool: what went wrong" for each failed tool call
+    tool_ids: dict = field(default_factory=dict)  # tool_use_id -> tool name
 
 
 # API-equivalent $ per million tokens: input, cache read, cache write, output (plan usage, not a bill).
@@ -662,10 +664,19 @@ async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | N
                         await emit(split.feed(b.text + "\n\n") + split.flush())
                 elif isinstance(b, ToolUseBlock):
                     res.tools.append(b.name)
+                    res.tool_ids[getattr(b, "id", "")] = b.name
                     if on_tool:
                         r = on_tool(b.name, b.input or {})
                         if isinstance(r, Awaitable):
                             await r
+        elif isinstance(getattr(msg, "content", None), list):  # a UserMessage carrying tool results
+            for b in msg.content:
+                if getattr(b, "is_error", False):
+                    body = b.content if isinstance(b.content, str) else " ".join(
+                        str(x.get("text", "")) for x in (b.content or []) if isinstance(x, dict))
+                    name = res.tool_ids.get(getattr(b, "tool_use_id", ""), "tool")
+                    body = re.sub(r"\s+", " ", body or "").strip()[:160]
+                    res.tool_errors.append(f"{name}: {body}")
         elif isinstance(msg, ResultMessage):
             res.cost_usd = getattr(msg, "total_cost_usd", None)
             res.turns = getattr(msg, "num_turns", None)

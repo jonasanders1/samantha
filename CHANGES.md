@@ -1,5 +1,23 @@
 # Changes
 
+## She learns from her mistakes, and the owner's folder gets a layout that can grow (2026-12-15)
+
+- Layout 2 of the home folder (`samantha/profile.py`): `me/`, `contexts/<area>/`, `people/`, `rules/`,
+  `vocabulary/`, `learning/`, `integrations/`, `settings/`, `data/`, `logs/`, `run/`, all from one path table.
+  The folder is a local git repo with no remote. Layout 1 is migrated on start, and old files go to
+  `_migrated/<date>/`. Templates moved to `home.example/`.
+- Episodes (`samantha/episodes.py`): every guard turn, with failed tool calls (new `TurnResult.tool_errors`),
+  labelled success, corrected, retried, failed or cancelled from what came next. Scoreboard per week. The old
+  `logs/guard.csv` is backfilled once.
+- Lessons (`samantha/lessons.py`): Haiku writes one lesson after a correction, retry or failure, paired with the
+  fix. Write-time dedupe and replace, a safety hold, a secret filter, matching per request in the guard's prompt
+  and in task instructions, wins and losses with auto-suspect, a journal with undo for lessons, facts, rules and
+  skills, a Sonnet tidy on threshold plus idle or on request, and replay cases.
+- Skills (`samantha/skills.py`): how-tos from multi-step fixes and from tasks that finished well. They start as
+  candidates, are promoted after a success, and are archived after two failures.
+- Voice tools `learning_report`, `undo_learning`, `tidy_learning`. Menu > Privacy has "What she learned from
+  mistakes…" and "Undo the last thing she learned". New CLI `python -m samantha.improve`.
+
 ## Secrets, learning, live status (2026-12-15)
 
 - Secrets never reach Claude (`samantha/hidden.py`): API keys, tokens, private keys, passwords, one-time codes,

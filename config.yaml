@@ -12,8 +12,10 @@ agent:                            # v2: everything you say goes to a Claude Code
   prewarm: true                   # on the wake word: reconnect Claude Code if needed and read the front window ahead
   ui_mode: background             # background: apps stay behind while she works; watch: they come forward with a click marker
   hide_secrets: true              # keys, passwords, one-time codes, card/ID numbers -> [SECRET_n] before Claude sees them
-  learn: true                     # after a personal chat, Haiku notes lasting facts in memory.auto.md (yours to trim)
+  learn: true                     # after a personal chat, Haiku notes lasting facts in me/facts.md (yours to trim)
   learn_model: haiku
+  learn_from_mistakes: true       # corrections become lessons and skills (learning/), used on the next request
+  tidy_model: sonnet              # merges lessons when there are many and you've been quiet, or when asked
   task_budget_usd: 1.0            # a task that passes this (plan usage, API-equivalent $) asks before going on; doubles each yes
   task_keep_alive_s: 600          # a finished task stays connected this long, so follow-ups are cheap
   max_tasks: 3                    # background tasks at once

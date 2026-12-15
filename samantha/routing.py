@@ -103,6 +103,9 @@ def learn(rule: str) -> str:
         return f"I already know that: {rule}."
     LEARNED.parent.mkdir(parents=True, exist_ok=True)
     LEARNED.write_text(text.rstrip("\n") + f"\n- {rule}. ({datetime.now():%Y-%m-%d})\n", encoding="utf-8")
+    from . import lessons
+
+    lessons.journal("rule", "add", "learned", rule)
     try:
         from . import transcript
 

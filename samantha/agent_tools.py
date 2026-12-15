@@ -117,7 +117,39 @@ def context_tools(snapshot: Callable[[], str]) -> list:
 
         return _text(routing.learn(args.get("rule", "")))
 
-    return [mac_context, screenshot, remember, forget_learned, add_rule, add_word, learn]
+    @tool("learning_report", "How Samantha is doing and what she learned on her own lately ('how are you "
+          "improving?', 'what have you learned?'): requests that went fine vs. were corrected, new lessons, skills. "
+          "show: true also opens the full review page on screen.",
+          {"type": "object", "properties": {"days": {"type": "integer"}, "show": {"type": "boolean"}}})
+    async def learning_report(args):
+        from . import lessons
+
+        text = lessons.report(int(args.get("days") or 7))
+        if args.get("show"):
+            import subprocess
+
+            subprocess.run(["open", "-e", str(lessons.write_review())], check=False)
+        return _text(text)
+
+    @tool("undo_learning", "Take back the newest thing Samantha learned on her own (a lesson, a fact about the "
+          "user, a rule or a skill): 'undo that', 'forget the last thing you learned', 'that lesson is wrong'.",
+          {"type": "object", "properties": {}})
+    async def undo_learning(args):
+        from . import lessons
+
+        return _text(lessons.undo_last())
+
+    @tool("tidy_learning", "Tidy what Samantha learned: merge overlapping lessons and put away stale ones "
+          "('tidy up what you've learned'). Takes up to a minute.", {"type": "object", "properties": {}})
+    async def tidy_learning(args):
+        import asyncio
+
+        from . import lessons
+
+        return _text(await asyncio.get_running_loop().run_in_executor(None, lessons.tidy))
+
+    return [mac_context, screenshot, remember, forget_learned, add_rule, add_word, learn, learning_report,
+            undo_learning, tidy_learning]
 
 
 def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,

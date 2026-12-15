@@ -193,6 +193,8 @@ class SamanthaApp(rumps.App):
         self.privacy_item.add(self.secrets_item)
         self.privacy_item.add(self.learn_item)
         self.privacy_item.add(rumps.MenuItem("What she learned about you…", callback=self.open_learned_facts))
+        self.privacy_item.add(rumps.MenuItem("What she learned from mistakes…", callback=self.open_learning_review))
+        self.privacy_item.add(rumps.MenuItem("Undo the last thing she learned", callback=self.undo_learning))
         self.follow_item = rumps.MenuItem("Keep listening after she replies", callback=self.toggle_follow)
         self.follow_item.state = str(tc.get("follow_up", "always")) != "off"
         self.task_lines: list[str] = []
@@ -672,6 +674,16 @@ class SamanthaApp(rumps.App):
                          "keep. What you ask her to remember is in memory.md.\n\n")
         subprocess.run(["open", "-e", str(p)])
 
+    def open_learning_review(self, _):
+        from . import lessons
+
+        subprocess.run(["open", "-e", str(lessons.write_review())])
+
+    def undo_learning(self, _):
+        from . import lessons
+
+        rumps.notification("Samantha", "Undo", lessons.undo_last())
+
     @rumps.clicked("Learned rules…")
     def open_learned(self, _):
         from . import routing
@@ -712,6 +724,9 @@ def main() -> None:
 
     clean_inherited_env()
     profile.ensure()  # create or migrate the owner's folder before anything reads it
+    from . import episodes
+
+    episodes.backfill()  # once: the old guard.csv becomes the first episodes, so the scoreboard has a history
     try:
         sys.stdout.reconfigure(line_buffering=True)  # the log keeps the order things happened in
         sys.stderr.reconfigure(line_buffering=True)

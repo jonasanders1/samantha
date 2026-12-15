@@ -446,6 +446,9 @@ def main(argv: list[str] | None = None) -> None:
     from . import profile
 
     profile.ensure()  # create or migrate the owner's folder before anything reads it
+    from . import episodes
+
+    episodes.backfill()  # once: the old guard.csv becomes the first episodes, so the scoreboard has a history
     p = argparse.ArgumentParser(prog="samantha", description="Local voice assistant for macOS")
     p.add_argument("--config", help="path to config.yaml")
     p.add_argument("--text", action="store_true", help="type commands instead of speaking")

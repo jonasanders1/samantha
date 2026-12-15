@@ -166,7 +166,12 @@ class TaskManager:
             task.model = self.cfg["worker_coding_model"]
         task.budget_next = float(self.cfg.get("task_budget_usd", 1.0) or 0)
         self.tasks[key] = task
-        task.future = asyncio.run_coroutine_threadsafe(self._run(task, instructions), self.loop)
+        from . import lessons, skills
+
+        learned = "\n\n".join(b for b in (lessons.prompt_block(lessons.match(f"{name} {instructions}")),
+                                            skills.prompt_block(skills.match(f"{name} {instructions}"))) if b)
+        first = f"{learned}\n\n{instructions}" if learned else instructions
+        task.future = asyncio.run_coroutine_threadsafe(self._run(task, first), self.loop)
         self.conv.announce(f"Started {name}.")
         self.on_change()
         return f"Started background task '{name}'. The user will hear progress and the result."
@@ -307,6 +312,9 @@ class TaskManager:
             task.full_result = (final or "").strip()
             spoken, more = speakable_summary(final)
             task.status, task.result = "done", spoken or "Finished."
+            from . import skills
+
+            skills.from_task(task.name, task.instructions, task.tools, task.full_result)
             self.conv.announce(f"{task.name} is done. {task.result}" + (" The details are on screen." if more else ""))
             self.conv.notify(f"Samantha: {task.name} done", task.full_result or task.result)
         except BudgetStop:

@@ -65,3 +65,15 @@ def no_background_learning(monkeypatch):
     monkeypatch.setattr(learn, "ENABLED", [False])
     monkeypatch.setattr(hidden, "ENABLED", [True])
     hidden.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_real_learning(monkeypatch):
+    """Learning from mistakes never calls a model or commits the test home; tests pass their own ask=."""
+    from samantha import lessons
+
+    def refuse(*a, **k):
+        raise RuntimeError("no model in tests")
+
+    monkeypatch.setattr(lessons, "_ask", refuse)
+    monkeypatch.setattr(lessons, "COMMIT", [False])

@@ -114,6 +114,11 @@ def store(new: list[str]) -> list[str]:
         lines = (lines + [f"- {f} ({stamp})" for f in saved])[-MAX_FACTS:]
         p.write_text("# What Samantha picked up about you on her own\n# Delete any line you don't want her to "
                      "keep. What you ask her to remember is in memory.md.\n\n" + "\n".join(lines) + "\n")
+    if saved:
+        from . import lessons
+
+        for f in saved:  # the journal lets "undo the last thing you learned" take a fact back
+            lessons.journal("fact", "add", "facts", f)
     if held:
         held_path().parent.mkdir(parents=True, exist_ok=True)
         with held_path().open("a") as fh:
