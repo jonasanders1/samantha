@@ -125,7 +125,16 @@ def camera_ready() -> str:
     """"" when the camera can be used; else why not (in words for the user)."""
     from Foundation import NSBundle
 
-    info = NSBundle.mainBundle().infoDictionary() or {}
+    import plistlib
+    from pathlib import Path
+
+    # Samantha.app's launcher starts Python, so macOS asks on the app's behalf: its Info.plist has to say why.
+    info = dict(NSBundle.mainBundle().infoDictionary() or {})
+    app_plist = Path.home() / "Applications/Samantha.app/Contents/Info.plist"
+    try:
+        info.update(plistlib.loads(app_plist.read_bytes()))
+    except Exception:
+        pass
     if "NSCameraUsageDescription" not in info and os.environ.get("SAMANTHA_CAMERA_OK") != "1":
         return ("Samantha.app needs rebuilding to use the camera (scripts/build_app.sh adds the camera "
                 "permission text), then a restart.")
