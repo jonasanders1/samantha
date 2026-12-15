@@ -168,7 +168,7 @@ class TaskManager:
                     project=project or routing.detect_project(f"{name} {instructions}"))
         if task.kind == "coding" and self.cfg.get("worker_coding_model"):
             task.model = self.cfg["worker_coding_model"]
-        task.budget_next = float(self.cfg.get("task_budget_usd", 1.0) or 0)
+        task.budget_next = float(self.cfg.get("task_budget_usd", 10.0) or 0)
         self.tasks[key] = task
         from . import lessons, skills
 

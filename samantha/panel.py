@@ -215,6 +215,9 @@ def _mmss(s: float) -> str:
     return f"{s // 60}:{s % 60:02d}" if s >= 60 else f"{s} s"
 
 
+COST_NOTE_USD = 10.0  # the owner is on a Claude plan, so API-rate dollars mean little; only flag a big task
+
+
 def _money(x: float) -> str:
     return f"about ${x:.2f}"
 
@@ -394,7 +397,7 @@ class Panel:
         views = [_header("Tasks")]
         for r in self.tasks:
             status = f"Working · {_mmss(r.get('seconds', 0))}" + (
-                f" · {_money(r['cost'])}" if r.get("cost") else "")
+                f" · {_money(r['cost'])}" if r.get("cost", 0) >= COST_NOTE_USD else "")
             row = _stack([_dot("accent"), _label(r["name"], 14, "medium", "text", width=170, lines=1),
                           _label(status, 12, tint="secondary2", width=190, lines=1)], vertical=False, spacing=10)
             frac = min(0.92, r.get("seconds", 0) / (r.get("seconds", 0) + 90.0))  # keeps moving, never "done"

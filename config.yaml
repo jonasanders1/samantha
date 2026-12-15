@@ -16,7 +16,8 @@ agent:                            # v2: everything you say goes to a Claude Code
   learn_model: haiku
   learn_from_mistakes: true       # corrections become lessons and skills (learning/), used on the next request
   tidy_model: sonnet              # merges lessons when there are many and you've been quiet, or when asked
-  task_budget_usd: 1.0            # a task that passes this (plan usage, API-equivalent $) asks before going on; doubles each yes
+  task_budget_usd: 10.0           # a task that passes this (plan usage, API-equivalent $) asks before going on; doubles each yes.
+                                  # The cost is also only shown in the Tasks card once a task passes it.
   task_keep_alive_s: 600          # a finished task stays connected this long, so follow-ups are cheap
   max_tasks: 3                    # background tasks at once
   task_update_s: 60               # at most one spoken progress update per task this often
