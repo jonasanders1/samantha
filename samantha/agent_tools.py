@@ -188,8 +188,44 @@ def context_tools(snapshot: Callable[[], str]) -> list:
         return _text(await asyncio.get_running_loop().run_in_executor(
             None, rw.send, args.get("session", ""), args.get("message", "")))
 
+    @tool("transit", "Public transport (Ruter, Vy, all of Norway) from Entur's journey planner, realtime. action "
+          "'departures' with stop ('next metro from Majorstuen'), or 'trip' with origin, destination and optional "
+          "when ('HH:MM') and arrive_by. Tickets are bought in the Ruter app, not here.",
+          {"type": "object", "properties": {"action": {"type": "string", "enum": ["departures", "trip"]},
+                                            "stop": {"type": "string"}, "origin": {"type": "string"},
+                                            "destination": {"type": "string"}, "when": {"type": "string"},
+                                            "arrive_by": {"type": "boolean"}}, "required": ["action"]})
+    async def transit(args):
+        from . import transit as tr
+
+        loop = asyncio.get_running_loop()
+        if args.get("action") == "departures":
+            return _text(await loop.run_in_executor(None, tr.departures, args.get("stop", "")))
+        return _text(await loop.run_in_executor(None, lambda: tr.trip(
+            args.get("origin", ""), args.get("destination", ""), args.get("when", ""), bool(args.get("arrive_by")))))
+
+    @tool("fiken", "Read-only look at the company's bookkeeping in Fiken (only for the company it is connected "
+          "to). what: 'unpaid' (customer invoices not paid, overdue marked), 'bills' (supplier bills not paid), "
+          "'invoices' (latest customer invoices), 'company'. Optional search (customer name, invoice number).",
+          {"type": "object", "properties": {"what": {"type": "string", "enum": ["unpaid", "bills", "invoices", "company"]},
+                                            "search": {"type": "string"}}})
+    async def fiken(args):
+        from . import business
+
+        return _text(await asyncio.get_running_loop().run_in_executor(
+            None, business.fiken, args.get("what", "unpaid"), args.get("search", "")))
+
+    @tool("bring", "Where a parcel is (Bring/Posten), read-only, using the company's Mybring key: query is a "
+          "tracking number, package number or order reference.",
+          {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]})
+    async def bring(args):
+        from . import business
+
+        return _text(await asyncio.get_running_loop().run_in_executor(None, business.bring, args.get("query", "")))
+
     return [mac_context, screenshot, remember, forget_learned, add_rule, add_word, learn, learning_report,
-            undo_learning, tidy_learning, permissions, remote_workers, message_remote_session]
+            undo_learning, tidy_learning, permissions, remote_workers, message_remote_session,
+            transit, fiken, bring]
 
 
 def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,

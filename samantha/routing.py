@@ -189,6 +189,9 @@ def owner_of(tool_name: str) -> str:
     """The project a tool's account belongs to ('' if none) for mcp__<server>__<tool>."""
     if re.match(r"mcp__samantha__imap_mail_", tool_name or ""):
         return str(profile.mail().get("project") or "")  # the IMAP mail account
+    biz = re.match(r"mcp__samantha__(fiken|bring)$", tool_name or "")
+    if biz:  # a company's own key (context.yaml tools: samantha_fiken / samantha_bring)
+        return owners().get(f"samantha_{biz.group(1)}", "")
     m = re.match(r"mcp__(.+?)__", tool_name or "")
     return owners().get(m.group(1), "") if m else ""
 
