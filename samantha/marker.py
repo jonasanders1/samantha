@@ -88,3 +88,115 @@ def show(x: float, y: float) -> None:
         AppHelper.callAfter(_show_main, float(x), float(y))
     except Exception as e:  # noqa: BLE001
         print(f"[ui] marker: {e!r}", flush=True)
+
+
+# -- hand mode's grip: the window corner or edge a closed hand would resize -------------------------------------
+GRIP_SIZE = 76.0     # the square drawn around a corner
+GRIP_BAR = 14.0      # how thick an edge's bar is
+
+_grip: list = []
+
+
+def grip_frame(rect, handle: str, point, screen_h: float) -> tuple[float, float, float, float]:
+    """The highlight panel's frame (Cocoa: bottom-left origin) for a grip on window rect (top-left origin)."""
+    x, y, w, h = rect
+    px, py = point
+    if len(handle) == 2:
+        return px - GRIP_SIZE / 2, screen_h - py - GRIP_SIZE / 2, GRIP_SIZE, GRIP_SIZE
+    if handle in ("l", "r"):
+        return px - GRIP_BAR / 2, screen_h - y - h, GRIP_BAR, h
+    return x, screen_h - py - GRIP_BAR / 2, w, GRIP_BAR
+
+
+def _make_grip():
+    from AppKit import (NSBackingStoreBuffered, NSBezierPath, NSColor, NSPanel, NSScreenSaverWindowLevel, NSView,
+                        NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary,
+                        NSWindowCollectionBehaviorStationary, NSWindowStyleMaskBorderless,
+                        NSWindowStyleMaskNonactivatingPanel)
+    from Foundation import NSMakePoint, NSMakeRect
+
+    class SamGripView(NSView):
+        handle = "br"
+        active = False
+
+        def drawRect_(self, rect):
+            b = self.bounds()
+            w, h = b.size.width, b.size.height
+            a = 1.0 if self.active else 0.75
+            orange = NSColor.colorWithCalibratedRed_green_blue_alpha_
+            if len(self.handle) == 2:
+                cx, cy = w / 2, h / 2
+                NSColor.colorWithCalibratedRed_green_blue_alpha_(1.0, 0.42, 0.21, 0.3 if self.active else 0.16)\
+                    .setFill()
+                NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(6, 6, w - 12, h - 12)).fill()
+                sx = 1 if "l" in self.handle else -1       # the arms point into the window
+                sy = -1 if "t" in self.handle else 1       # (Cocoa's y goes up)
+                arm = w / 2 - 8
+                p = NSBezierPath.bezierPath()
+                p.moveToPoint_(NSMakePoint(cx + sx * arm, cy))
+                p.lineToPoint_(NSMakePoint(cx, cy))
+                p.lineToPoint_(NSMakePoint(cx, cy + sy * arm))
+                p.setLineWidth_(8.0 if self.active else 6.0)
+                p.setLineCapStyle_(1)    # round
+                p.setLineJoinStyle_(1)
+                orange(1.0, 0.42, 0.21, a).setStroke()
+                p.stroke()
+            else:
+                orange(1.0, 0.42, 0.21, 0.9 if self.active else 0.6).setFill()
+                NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+                    NSMakeRect(3, 3, w - 6, h - 6), 4, 4).fill()
+
+    win = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
+        NSMakeRect(0, 0, GRIP_SIZE, GRIP_SIZE), NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel,
+        NSBackingStoreBuffered, False)
+    win.setOpaque_(False)
+    win.setBackgroundColor_(NSColor.clearColor())
+    win.setHasShadow_(False)
+    win.setIgnoresMouseEvents_(True)
+    win.setLevel_(NSScreenSaverWindowLevel)
+    win.setHidesOnDeactivate_(False)
+    win.setReleasedWhenClosed_(False)
+    win.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary
+                               | NSWindowCollectionBehaviorStationary)
+    win.setContentView_(SamGripView.alloc().initWithFrame_(NSMakeRect(0, 0, GRIP_SIZE, GRIP_SIZE)))
+    return win
+
+
+def _show_grip_main(rect, handle, point, active) -> None:
+    from AppKit import NSScreen
+
+    if not _grip:
+        _grip.append(_make_grip())
+    win = _grip[0]
+    ox, oy, w, h = grip_frame(rect, handle, point, NSScreen.screens()[0].frame().size.height)
+    win.setFrame_display_(((ox, oy), (w, h)), False)
+    view = win.contentView()
+    view.setFrame_(((0, 0), (w, h)))
+    view.handle, view.active = handle, bool(active)
+    view.setNeedsDisplay_(True)
+    win.setAlphaValue_(1.0)
+    win.orderFrontRegardless()
+
+
+def _hide_grip_main() -> None:
+    if _grip:
+        _grip[0].orderOut_(None)
+
+
+def show_grip(rect, handle: str, point, active: bool = False) -> None:
+    """Light up the corner or edge (handle) of window rect that a closed hand would resize (from any thread)."""
+    try:
+        from PyObjCTools import AppHelper
+
+        AppHelper.callAfter(_show_grip_main, tuple(map(float, rect)), handle, tuple(map(float, point)), active)
+    except Exception as e:  # noqa: BLE001
+        print(f"[ui] grip: {e!r}", flush=True)
+
+
+def hide_grip() -> None:
+    try:
+        from PyObjCTools import AppHelper
+
+        AppHelper.callAfter(_hide_grip_main)
+    except Exception as e:  # noqa: BLE001
+        print(f"[ui] grip: {e!r}", flush=True)

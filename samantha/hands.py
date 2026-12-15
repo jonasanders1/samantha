@@ -13,6 +13,11 @@ jitter, small wobbles don't move it at all, and it stops while the hand closes o
 window's red and green buttons can be hit. The button is always let go when the hand is lost, hand mode turns
 off or Samantha quits.
 
+Resizing: every window's corners and edges have big grab zones (about 50 px around a corner). On one, the pointer
+slows down and the corner or edge lights up orange; closing the hand there grabs it, and moving resizes the
+window through Accessibility (from the corner the hand closed on, the opposite side stays put) until the hand
+opens. No exact hit on the few-pixel border is needed.
+
 Pointer and button go out as real mouse events (Quartz, tagged as Samantha's). The camera needs
 NSCameraUsageDescription in Samantha.app's Info.plist (scripts/build_app.sh) and the Camera permission.
 """
@@ -38,19 +43,32 @@ RELEASE_FRAMES = 3
 SHAPE_SMOOTH = 0.6       # how much of each new openness reading counts (the rest is the previous value)
 FREEZE_MAX_S = 0.5       # a hand held half closed gets the pointer back after this long
 SETTLE_S = 0.15          # the pointer stays still this long after a press or a release
-DRAG_START = 6.0         # pixels the hand must move while closed before it drags (so a click stays a click)
+DRAG_START = 10.0        # pixels the hand must move while closed before it drags (so a click stays a click)
 # Pointer: a One Euro filter on the hand's position (calm when slow, little lag when fast), then mouse-like
 # relative motion with acceleration. Picture units are camera picture widths; speeds are per second.
-FILTER_MIN_CUTOFF = 0.8  # Hz: lower = steadier when the hand is nearly still
-FILTER_BETA = 6.0        # how quickly the filter opens up as the hand speeds up
+FILTER_MIN_CUTOFF = 0.5  # Hz: lower = steadier when the hand is nearly still
+FILTER_BETA = 3.0        # how quickly the filter opens up as the hand speeds up
 FILTER_D_CUTOFF = 1.0
-DEAD_ZONE = 0.006        # a resting hand must move this far before the pointer moves at all
-STILL_SPEED = 0.03       # slower than this for STILL_S: the hand is resting again (the dead zone comes back)
+DEAD_ZONE = 0.012        # a resting hand must move this far before the pointer moves at all
+STILL_SPEED = 0.04       # slower than this for STILL_S: the hand is resting again (the dead zone comes back)
 STILL_S = 0.15
-GAIN_SLOW = 0.6          # screen widths per picture width when moving slowly (precise)
-GAIN_FAST = 2.2          # ... and when moving fast (across the screen with a short move)
-SPEED_SLOW = 0.05
-SPEED_FAST = 0.8
+GAIN_SLOW = 0.35         # screen widths per picture width when moving slowly (precise)
+GAIN_FAST = 1.8          # ... and when moving fast (across the screen with a short move)
+SPEED_SLOW = 0.08
+SPEED_FAST = 1.0
+NEAR_GAIN = 0.5          # slower still on a window's corner or edge, so the pointer stays on it
+# Grabbing a window's corner or edge to resize it: big zones around them (screen points), so the hand doesn't
+# have to hit the few-pixel border macOS uses. Top corners reach only a little inside, so the title bar and the
+# red, yellow and green buttons stay clickable.
+CORNER_OUT = 56          # how far outside a corner still grabs it
+CORNER_IN = 30           # ... and inside (bottom corners)
+TOP_CORNER_IN = 8
+EDGE_OUT = 24            # the same for the edges
+EDGE_IN = 8
+TOP_EDGE_IN = 3
+STICKY = 16              # a grip being shown holds on this much further out (no flicker at the zone's border)
+MIN_W, MIN_H = 240, 160  # a resize never makes a window smaller than this
+WINS_EVERY_S = 0.4       # how often the window list is read again for grips
 PICTURE_ASPECT = 0.75    # the camera picture is 4:3, so a picture unit up is 3/4 of one across
 LOST_RELEASE_S = 0.4     # a pressed button is let go this long after the hand leaves the picture
 LOST_RESET_S = 0.3       # a hand that comes back after this long starts fresh (like lifting a mouse)
@@ -117,6 +135,77 @@ def gain(speed: float) -> float:
     return GAIN_SLOW + (GAIN_FAST - GAIN_SLOW) * (speed - SPEED_SLOW) / (SPEED_FAST - SPEED_SLOW)
 
 
+Rect = tuple[float, float, float, float]
+
+
+def handle_at(x: float, y: float, r: Rect, extra: float = 0.0) -> str | None:
+    """Which part of window r (x, y, w, h; top left origin) the point grabs for a resize: a corner ("tl", "tr",
+    "bl", "br"), an edge ("l", "r", "t", "b") or None. extra widens every zone (for the grip already shown)."""
+    wx, wy, ww, wh = r
+    dl, dr, dt, db = x - wx, wx + ww - x, y - wy, wy + wh - y   # distance to each side, > 0 inside
+    co = CORNER_OUT + extra
+    best = None
+    for v, dv in (("t", dt), ("b", db)):
+        cin = (TOP_CORNER_IN if v == "t" else CORNER_IN) + extra
+        if not -co <= dv <= cin:
+            continue
+        for hz, dh in (("l", dl), ("r", dr)):
+            if -co <= dh <= cin:
+                d = abs(dv) + abs(dh)
+                if best is None or d < best[0]:
+                    best = (d, v + hz)
+    if best:
+        return best[1]
+    eo = EDGE_OUT + extra
+    if -extra <= dt and -extra <= db:
+        for hz, dh in sorted((("l", dl), ("r", dr)), key=lambda t: abs(t[1])):
+            if -eo <= dh <= EDGE_IN + extra:
+                return hz
+    if -extra <= dl and -extra <= dr:
+        for v, dv in sorted((("b", db), ("t", dt)), key=lambda t: abs(t[1])):
+            if -eo <= dv <= (TOP_EDGE_IN if v == "t" else EDGE_IN) + extra:
+                return v
+    return None
+
+
+def grip_at(x: float, y: float, wins: list, current: tuple | None = None) -> tuple | None:
+    """The grip under the point: (key, rect, handle) of the frontmost window whose corner or edge zone it is in.
+    wins: [(key, rect)] front to back. A window the point is inside (not on its border) hides those behind it."""
+    for key, r in wins:
+        extra = STICKY if current is not None and current[0] == key and current[2] is not None else 0.0
+        h = handle_at(x, y, r, extra)
+        if h:
+            return key, r, h
+        wx, wy, ww, wh = r
+        if wx <= x < wx + ww and wy <= y < wy + wh:
+            return None
+    return None
+
+
+def grip_point(r: Rect, handle: str, x: float, y: float) -> tuple[float, float]:
+    """The point on the window's border a grip holds: the corner itself, or the nearest point of the edge."""
+    wx, wy, ww, wh = r
+    gx = wx if "l" in handle else wx + ww if "r" in handle else min(max(x, wx), wx + ww)
+    gy = wy if "t" in handle else wy + wh if "b" in handle else min(max(y, wy), wy + wh)
+    return gx, gy
+
+
+def resized(r: Rect, handle: str, dx: float, dy: float) -> Rect:
+    """Window r after dragging its handle by (dx, dy); the opposite side stays put, never below MIN_W x MIN_H."""
+    x, y, w, h = r
+    if "l" in handle:
+        nx = min(x + dx, x + w - MIN_W)
+        w, x = x + w - nx, nx
+    if "r" in handle:
+        w = max(w + dx, MIN_W)
+    if "t" in handle:
+        ny = min(y + dy, y + h - MIN_H)
+        h, y = y + h - ny, ny
+    if "b" in handle:
+        h = max(h + dy, MIN_H)
+    return x, y, w, h
+
+
 @dataclass
 class Gesture:
     """Hand shapes over time -> mouse events. Pure: fed with joints, returns what to do:
@@ -125,6 +214,7 @@ class Gesture:
     area: tuple[float, float, float, float]
     pos: tuple[float, float] | None = None   # where the pointer is (set it to the real pointer to start there)
     pressed: bool = False
+    near: object = None    # near(x, y) -> True on a window's corner or edge: the pointer slows down there
     _shape: float | None = None
     _count: int = 0
     _fx: OneEuro = field(default_factory=OneEuro)
@@ -149,6 +239,12 @@ class Gesture:
         """The real pointer moved (the user's own mouse or trackpad): carry on from there."""
         if not self.pressed:
             self.pos = self._clamp(x, y)
+
+    def snap(self, x: float, y: float) -> None:
+        """Put the pointer on (x, y) right after a press (a grabbed corner): the drag goes on from there."""
+        self.pos = self._clamp(x, y)
+        if self.pressed and not self._dragging:
+            self._press_at = self._virtual = self.pos
 
     def _clamp(self, x: float, y: float) -> tuple[float, float]:
         ax, ay, w, h = self.area
@@ -203,6 +299,8 @@ class Gesture:
                 else:
                     self._still_since = None
             g = gain(speed) * (self.area[2])
+            if not self.pressed and self.near is not None and self.near(*self.pos):
+                g *= NEAR_GAIN
             # mirrored like a mirror picture; Vision's y goes up, the screen's down
             dx, dy = -dx * g, -dy * g * PICTURE_ASPECT
         else:
@@ -331,6 +429,69 @@ def _post(kind: str, x: float, y: float, clicks: int = 1) -> None:
     Q.CGEventPost(Q.kCGHIDEventTap, uiax._tag(e))
 
 
+def _window_frames() -> list:
+    """[((pid, window number), (x, y, w, h))] of the normal windows on screen, front to back (not Samantha's)."""
+    import Quartz as Q
+
+    from .windows import SKIP_APPS
+
+    me = os.getpid()
+    info = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements,
+                                        Q.kCGNullWindowID) or []
+    out = []
+    for w in info:
+        pid = int(w.get("kCGWindowOwnerPID", 0))
+        if (w.get("kCGWindowLayer", 0) != 0 or pid == me or w.get("kCGWindowAlpha", 1) == 0
+                or str(w.get("kCGWindowOwnerName") or "") in SKIP_APPS):
+            continue
+        b = w.get("kCGWindowBounds") or {}
+        r = (float(b.get("X", 0)), float(b.get("Y", 0)), float(b.get("Width", 0)), float(b.get("Height", 0)))
+        if r[2] >= 120 and r[3] >= 80:
+            out.append(((pid, int(w.get("kCGWindowNumber", 0))), r))
+    return out
+
+
+class _AXResizer:
+    """Resizes a window through Accessibility (like samantha.windows), so no exact hit on its border is needed."""
+
+    def find(self, key, rect):
+        from . import windows as W
+
+        AS = W._ax()
+        app = AS.AXUIElementCreateApplication(key[0])
+        AS.AXUIElementSetMessagingTimeout(app, 0.5)
+        for w in W._attr(app, "AXWindows") or []:
+            r = W._frame(w)
+            if r is not None and W._close(r, rect, 4):
+                return w
+        return None
+
+    def apply(self, el, old: Rect, new: Rect) -> None:
+        from . import windows as W
+
+        if (round(new[0]), round(new[1])) != (round(old[0]), round(old[1])):
+            W._set_frame(el, new)   # a left or top side moved: where and size
+            return
+        import Quartz as Q
+
+        AS = W._ax()
+        W._set(el, "AXSize", AS.AXValueCreate(AS.kAXValueCGSizeType, Q.CGSizeMake(round(new[2]), round(new[3]))))
+
+
+class _GripUI:
+    """The highlight on the corner or edge a closed hand would resize (samantha.marker draws it)."""
+
+    def show(self, rect: Rect, handle: str, point: tuple[float, float], active: bool) -> None:
+        from . import marker
+
+        marker.show_grip(rect, handle, point, active)
+
+    def hide(self) -> None:
+        from . import marker
+
+        marker.hide_grip()
+
+
 def _double_click_s() -> float:
     try:
         from AppKit import NSEvent
@@ -343,9 +504,16 @@ def _double_click_s() -> float:
 class HandMode:
     """The camera loop. start() and stop() from any thread; on_note(text) tells the user things out loud."""
 
-    def __init__(self, on_note=None, post=_post):
+    def __init__(self, on_note=None, post=_post, wins=_window_frames, resizer=None, ui=None):
         self.on_note = on_note or (lambda s: None)
         self.post = post
+        self.wins_src = wins
+        self.resizer = resizer or _AXResizer()
+        self.ui = ui or _GripUI()
+        self._wins: list = []
+        self._wins_at = -1e9
+        self._grip: tuple | None = None      # (key, rect, handle) the pointer is on now: closing resizes it
+        self._resize: dict | None = None     # the resize in progress
         self.session = None
         self._delegate = None
         self._queue = None
@@ -374,7 +542,8 @@ class HandMode:
         from AppKit import NSScreen
 
         f = NSScreen.screens()[0].frame()  # the whole main display, menu bar included
-        self._gesture = Gesture((0.0, 0.0, float(f.size.width), float(f.size.height)), pos=_pointer())
+        self._gesture = Gesture((0.0, 0.0, float(f.size.width), float(f.size.height)), pos=_pointer(),
+                                near=self._near)
         dev = AV.AVCaptureDevice.defaultDeviceWithMediaType_(AV.AVMediaTypeVideo)
         if dev is None:
             return "I can't find a camera."
@@ -397,7 +566,8 @@ class HandMode:
         s.startRunning()
         threading.Thread(target=self._watch_idle, daemon=True).start()
         return ("Hand mode is on. Your open hand moves the pointer; close it to press the mouse button, move to "
-                "drag, and open it to let go. A quick close and open is a click.")
+                "drag, and open it to let go. A quick close and open is a click. Near a window's corner or edge it "
+                "lights up orange: close your hand there to resize the window.")
 
     def stop(self, why: str = "") -> str:
         with self._lock:
@@ -416,6 +586,11 @@ class HandMode:
         """Let go of the mouse button if hand mode holds it down. Safe to call any time, from any thread."""
         with self._lock:
             d, self._down = self._down, None
+            self._resize, self._grip = None, None
+            try:
+                self.ui.hide()
+            except Exception:
+                pass
             if self._gesture is not None:
                 self._gesture.pressed = False
             if d is not None:
@@ -455,11 +630,81 @@ class HandMode:
                 real = pointer()   # the user moved the real mouse or trackpad meanwhile: carry on from there
                 if real is not None and math.hypot(real[0] - self._posted[0], real[1] - self._posted[1]) > 3:
                     g.sync(*real)
+            if not g.pressed and pts and now - self._wins_at >= WINS_EVERY_S:
+                self._wins_at = now
+                try:
+                    self._wins = list(self.wins_src() or [])
+                except Exception:
+                    self._wins = []
             for ev in g.feed(pts, now):
                 self._act(ev, now)
+            if not g.pressed and self._resize is None:
+                self._show_grip(grip_at(*g.pos, self._wins, self._grip) if self._wins else None)
+
+    def _near(self, x: float, y: float) -> bool:
+        return bool(self._wins) and grip_at(x, y, self._wins, self._grip) is not None
+
+    def _show_grip(self, grip: tuple | None) -> None:
+        if grip == self._grip:
+            return
+        self._grip = grip
+        try:
+            if grip is None:
+                self.ui.hide()
+            else:
+                self.ui.show(grip[1], grip[2], grip_point(grip[1], grip[2], *self._gesture.pos), False)
+        except Exception:
+            pass
+
+    def _start_resize(self, x: float, y: float, now: float) -> bool:
+        """Closing the hand on a lit corner or edge: resize that window instead of pressing the button."""
+        key, rect, handle = self._grip
+        try:
+            el = self.resizer.find(key, rect)
+        except Exception:
+            el = None
+        if el is None:
+            return False
+        px, py = grip_point(rect, handle, x, y)
+        self._gesture.snap(px, py)
+        self._resize = {"el": el, "start": rect, "rect": rect, "handle": handle, "at": (px, py)}
+        self.post("move", px, py)
+        self._posted = (px, py)
+        self.clicks += 1
+        try:
+            self.ui.show(rect, handle, (px, py), True)
+        except Exception:
+            pass
+        return True
 
     def _act(self, ev, now: float) -> None:
         kind, x, y = ev[0], float(ev[1]), float(ev[2])
+        rs = self._resize
+        if rs is not None:
+            if kind == "drag":
+                new = resized(rs["start"], rs["handle"], x - rs["at"][0], y - rs["at"][1])
+                if new != rs["rect"]:
+                    try:
+                        self.resizer.apply(rs["el"], rs["rect"], new)
+                    except Exception:
+                        pass
+                    rs["rect"] = new
+                self.post("move", x, y)
+                self._posted = (x, y)
+                try:
+                    self.ui.show(new, rs["handle"], grip_point(new, rs["handle"], x, y), True)
+                except Exception:
+                    pass
+            elif kind == "up":
+                self._resize, self._grip = None, None
+                self._wins_at = -1e9   # read the windows again: this one has a new size
+                try:
+                    self.ui.hide()
+                except Exception:
+                    pass
+            return
+        if kind == "down" and self._grip is not None and self._start_resize(x, y, now):
+            return
         if kind == "down":
             t, lx, ly = self._last_down
             self._clicks = self._clicks + 1 if (now - t < _double_click_s() and

@@ -262,12 +262,138 @@ def test_a_hand_coming_back_does_not_jump_the_pointer():
     assert f.g.pos == pos
 
 
-class FakeMode(hands.HandMode):
+def test_a_slow_small_hand_move_is_a_small_pointer_move():
+    """Moving the hand 2% of the picture slowly moves the pointer a few dozen points, not across the screen."""
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 10)
+    for i in range(20):
+        f(hand(0.5 - i * 0.001, 0.5, True))
+    f(hand(0.481, 0.5, True), 10)
+    assert 0 < f.g.pos[0] - 500 < 40
+
+
+# -- hand mode: grabbing window corners and edges to resize ------------------------------------------------------
+WIN = (200.0, 200.0, 400.0, 300.0)      # x, y, w, h: right edge at 600, bottom at 500
+
+
+@pytest.mark.parametrize("x, y, handle", [
+    (600, 500, "br"), (640, 540, "br"), (580, 480, "br"),     # on, well outside and inside the bottom right corner
+    (200, 500, "bl"), (160, 520, "bl"), (600, 200, "tr"), (190, 190, "tl"),
+    (615, 350, "r"), (400, 515, "b"), (185, 350, "l"), (400, 190, "t"),
+    (400, 350, None),                                         # the middle of the window
+    (220, 214, None),                                         # the red button: never a grip
+    (680, 350, None), (400, 560, None),                       # too far away
+])
+def test_corners_and_edges_have_big_grab_zones(x, y, handle):
+    assert hands.handle_at(x, y, WIN) == handle
+
+
+def test_a_shown_grip_holds_on_a_little_further_out():
+    assert hands.handle_at(670, 570, WIN) is None
+    assert hands.handle_at(670, 570, WIN, extra=hands.STICKY) == "br"
+
+
+def test_a_front_window_hides_the_corners_behind_it():
+    back = ("back", (100.0, 100.0, 300.0, 300.0))      # bottom right corner at (400, 400)
+    front = ("front", (300.0, 300.0, 500.0, 400.0))    # covers that corner
+    assert hands.grip_at(400, 400, [front, back]) is None
+    assert hands.grip_at(400, 400, [back]) == ("back", back[1], "br")
+    assert hands.grip_at(290, 290, [front, back])[0] == "front"   # just outside front's top left corner
+
+
+def test_resizing_keeps_the_opposite_side_and_a_minimum_size():
+    assert hands.resized(WIN, "br", 50, 30) == (200, 200, 450, 330)
+    assert hands.resized(WIN, "tl", -20, -10) == (180, 190, 420, 310)
+    assert hands.resized(WIN, "r", 10, 99) == (200, 200, 410, 300)      # an edge only changes one side
+    x, y, w, h = hands.resized(WIN, "tl", 1000, 1000)
+    assert (w, h) == (hands.MIN_W, hands.MIN_H) and x + w == 600 and y + h == 500
+
+
+def test_the_pointer_slows_down_on_a_grip():
+    plain, near = Feeder(), Feeder(hands.Gesture((0, 0, 1000, 1000), pos=(500.0, 500.0), near=lambda x, y: True))
+    for f in (plain, near):
+        f(hand(0.5, 0.5, True), 10)
+        for i in range(20):
+            f(hand(0.5 - i * 0.004, 0.5, True))
+        f(hand(0.424, 0.5, True), 10)
+    assert 0 < near.g.pos[0] - 500 < 0.7 * (plain.g.pos[0] - 500)
+
+
+class FakeResizer:
     def __init__(self):
+        self.applied = []
+
+    def find(self, key, rect):
+        return f"el:{key}"
+
+    def apply(self, el, old, new):
+        self.applied.append((el, tuple(round(v) for v in new)))
+
+
+class FakeUI:
+    def __init__(self):
+        self.calls = []
+
+    def show(self, rect, handle, point, active):
+        self.calls.append(("show", handle, active))
+
+    def hide(self):
+        self.calls.append(("hide",))
+
+
+class FakeMode(hands.HandMode):
+    def __init__(self, wins=()):
         self.posted = []
-        super().__init__(post=lambda kind, x, y, clicks=1: self.posted.append((kind, round(x), round(y), clicks)))
+        super().__init__(post=lambda kind, x, y, clicks=1: self.posted.append((kind, round(x), round(y), clicks)),
+                         wins=lambda: list(wins), resizer=FakeResizer(), ui=FakeUI())
         self.session = object()     # "on" without a camera
-        self._gesture = hands.Gesture((0, 0, 1000, 1000), pos=(500.0, 500.0))
+        self._gesture = hands.Gesture((0, 0, 1000, 1000), pos=(500.0, 500.0), near=self._near)
+
+    def frames(self, pts, n, t=[0.0]):
+        for _ in range(n):
+            t[0] += 1 / 30
+            self.handle(pts, t[0], pointer=lambda: None)
+
+
+def test_closing_the_hand_on_a_lit_corner_resizes_that_window():
+    # the pointer (500, 500) is 20 points off the window's bottom right corner (480, 480)
+    m = FakeMode(wins=[("w1", (100.0, 100.0, 380.0, 380.0))])
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert m._grip and m._grip[2] == "br" and ("show", "br", False) in m.ui.calls
+    m.frames(hand(0.5, 0.5, False), 8)
+    assert m._resize is not None and "down" not in [p[0] for p in m.posted]   # no mouse press: a resize
+    assert m._gesture.pos == (480.0, 480.0)                                    # the pointer sits on the corner
+    for i in range(20):
+        m.frames(hand(0.5 - i * 0.01, 0.5 + i * 0.005, False), 1)          # right and up on the screen
+    assert m.resizer.applied
+    el, (x, y, w, h) = m.resizer.applied[-1]
+    assert el == "el:w1" and (x, y) == (100, 100) and w > 400 and h < 380   # wider, shorter, top left in place
+    m.frames(hand(0.31, 0.595, True), 6)
+    assert m._resize is None and ("hide",) in m.ui.calls
+    n = len(m.resizer.applied)
+    m.frames(hand(0.2, 0.6, True), 10)
+    assert len(m.resizer.applied) == n                                         # opening the hand stopped it
+
+
+def test_losing_the_hand_or_turning_off_ends_a_resize():
+    m = FakeMode(wins=[("w1", (100.0, 100.0, 380.0, 380.0))])
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 8)
+    assert m._resize is not None
+    m.frames(None, 30)
+    assert m._resize is None and not m._gesture.pressed
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 8)
+    assert m._resize is not None
+    m.stop()
+    assert m._resize is None and m.ui.calls[-1] == ("hide",)
+
+
+def test_away_from_corners_a_close_is_still_a_mouse_press():
+    m = FakeMode(wins=[("w1", (0.0, 0.0, 1000.0, 1000.0))])    # the pointer is in the middle of the window
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 8)
+    assert m._grip is None and m._resize is None and "down" in [p[0] for p in m.posted]
 
 
 def test_hand_mode_posts_real_mouse_events_and_counts_double_clicks():
