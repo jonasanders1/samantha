@@ -1,17 +1,59 @@
-# Samantha: a fully local voice assistant for macOS
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Samantha: a voice for your Mac, with Claude Code as the brain" width="100%">
+</p>
 
-Talk to your Mac and it does things: opens apps and websites, changes the volume and dark mode, writes notes, controls Spotify, runs your Shortcuts, sets timers. Everything runs on the Mac. After the one-time model download there are no cloud calls and no API keys.
+<p align="center">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20Silicon-121216?style=flat-square&logo=apple&logoColor=white">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-121216?style=flat-square&logo=python&logoColor=a89bff">
+  <img alt="Claude Code" src="https://img.shields.io/badge/brain-Claude%20Code-a89bff?style=flat-square&logo=anthropic&logoColor=16141f&labelColor=121216">
+  <img alt="MLX" src="https://img.shields.io/badge/speech-MLX%2C%20on%20device-7cc49a?style=flat-square&labelColor=121216">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-495%20passing-7cc49a?style=flat-square&labelColor=121216">
+</p>
 
-```
- "Samantha, ..." / hotkey / Enter
-        │
-  mic ──► Silero VAD ──► Parakeet TDT 0.6B ──► Nemotron 3 Nano 4B ──► Kokoro-82M ──► speaker
-        (cut on silence)  (speech→text, MLX)   (Ollama, tool calls)   (text→speech, MLX)
-                                                     │  ▲
-                                                     ▼  │ result
-                                              whitelisted tools (Python)
-                                              open, osascript, shortcuts
-```
+<p align="center">
+  <b>Say "Hey Samantha" and ask for anything.</b> She opens apps, plays music, reads and drafts your mail and
+  Slack, clicks through any Mac app, and hands long jobs (code, research, decks) to background Claude Code
+  sessions while she keeps listening. Speech in and out runs on the Mac; the thinking runs on your Claude Code
+  plan, with no API key.
+</p>
+
+<p align="center">
+  <img src="docs/assets/screens/live-3-responding.png" alt="Samantha answering a request" width="70%">
+</p>
+
+## Highlights
+
+| | |
+| --- | --- |
+| 🎙️ **Hands-free** | "Hey Samantha" wake word (a ~200k-weight on-device model), or tap Right ⌘. Interrupt her by talking. |
+| 🇳🇴 **English or Norwegian** | Parakeet hears English; when it isn't sure, NB-Whisper listens again. She always answers in English. |
+| 🧠 **Claude Code as the brain** | One fast guard session answers and plans; up to 3 background workers do the long jobs. |
+| 🖱️ **Uses any Mac app** | Reads windows through Accessibility, clicks, fills and types, like a browser agent for the whole Mac. |
+| ✋ **Asks before it matters** | Every tool call passes a gate. A yes is remembered, but sending, deleting and paying always ask again, with a read-back. |
+| ✍️ **Writes like you** | Drafts follow a tone-of-voice file per person and platform, in Norwegian by default, read back to you in English. |
+| 📈 **Learns from misses** | Corrections become short rules that she applies next time, with undo, tidy-up and replay to check them. |
+| 🔒 **Your data stays yours** | Personal data lives in `~/Library/Application Support/Samantha`, never in the repo. Secrets are masked before Claude sees them. |
+
+## See it
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screens/live-1-listening.png" alt="Listening, with a live transcript"><br><sub>Listening, with a live transcript</sub></td>
+    <td width="50%"><img src="docs/assets/screens/live-5-needs-ok.png" alt="Asking before sending"><br><sub>Nothing is sent without your yes</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screens/tasks-and-result.png" alt="Background tasks and a finished result"><br><sub>Background tasks, and the result when one is done</sub></td>
+    <td><img src="docs/assets/screens/confirm.png" alt="Confirming a step"><br><sub>A step that needs your OK: Return for yes, Esc for no, or say it</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots are rendered from test data with <code>scripts/live_screenshots.py</code> and <code>scripts/ui_screenshots.py</code>.</sub>
+
+## How it works
+
+<p align="center"><img src="docs/assets/architecture.svg" alt="Samantha's architecture: hears on the Mac, thinks with Claude Code, acts through a permission gate" width="100%"></p>
+
+The original v1 brain, a small local model in Ollama, is still there for fully offline use (`brain: local`):
 
 | Role | Model | RAM (approx.) |
 | --- | --- | --- |
@@ -20,9 +62,9 @@ Talk to your Mac and it does things: opens apps and websites, changes the volume
 | Brain and tool calls | `nemotron-3-nano:4b` in Ollama (Q4_K_M) | about 3 GB |
 | Text to speech | `mlx-community/Kokoro-82M-bf16` | under 1 GB |
 
-Requirements: an Apple Silicon Mac (M1 or newer), macOS 14+, 16 GB RAM recommended (8 GB works but swaps), [Homebrew](https://brew.sh), about 6 GB free disk.
-
 ## Setup
+
+Requirements: [Claude Code](https://claude.com/claude-code) installed and signed in (any paid Claude plan), an Apple Silicon Mac (M1 or newer), macOS 14+, 16 GB RAM recommended (8 GB works but swaps), [Homebrew](https://brew.sh), about 6 GB free disk.
 
 ```bash
 cd samantha
@@ -48,7 +90,7 @@ Grant these to the app you run Samantha from (Terminal, iTerm, VS Code, or `.ven
 open ~/Applications/Samantha.app         # or Spotlight: type "Samantha"
 ```
 
-A **J** appears in the menu bar (◉ ready, ● listening, ◍ thinking, ◎ speaking, ○ paused). There is no window and no Dock icon. Then:
+The voice-bars icon appears in the menu bar (◉ ready, ● listening, ◍ thinking, ◎ speaking, ○ paused). There is no window and no Dock icon. Then:
 
 - Say **"Hey Samantha"**: a soft tick, then say the command (it ends when you stop talking, or tap Right Command).
 - Or **tap Right Command**: you hear a tick, talk, tap again when done.
@@ -233,6 +275,8 @@ After a personal conversation she notes lasting facts about you in `me/facts.md`
   them; "ask me again before X" takes one back.
 
 ## She learns from her mistakes
+
+<p align="center"><img src="docs/assets/learning.svg" alt="How she learns from a miss" width="100%"></p>
 
 Every request is an episode (`data/episodes/`). How it went is read from what you do next: you stop her
 (cancelled), it errors or she gives up (failed), you correct her within three minutes ("no, I meant...",
