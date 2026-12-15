@@ -179,7 +179,9 @@ class Listener:
         try:
             with self._stt_lock:
                 self.load_norwegian()
-            print(f"[stt] Norwegian model ready: {self.cfg['norwegian_model']}", flush=True)
+            import sys  # the loader runs inside main._quiet: write past its redirect
+
+            print(f"[stt] Norwegian model ready: {self.cfg['norwegian_model']}", file=sys.__stdout__, flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"[stt] Norwegian model not loaded: {e!r}"[:200], flush=True)
 
