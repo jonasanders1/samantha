@@ -27,16 +27,13 @@ agent:                            # v2: everything you say goes to a Claude Code
   guard_idle_reset_s: 1800        # start a fresh guard conversation after 30 min of quiet (memory.md carries over)
   write_roots: [~/.superset/worktrees, ~/.paradev/worktrees, /tmp]   # workers edit files here without asking
   mcp_exclude: [mcp-unity, pencil, langsmith, claude_ai_Spotify]                 # MCP servers Samantha never loads
-  worker_mcp: worker-mcp.json        # extra free MCP servers for background tasks only (browser, files, Apple apps...)
+  worker_mcp: worker-mcp.json        # extra MCP servers for background tasks only (your list is in her home folder)
   # Tools from those servers a task may use without asking (everything else, e.g. writing files or
   # notes, reminders, events) is asked once per task (a yes covers the rest of it). The browser is headless, private, signed out.
   worker_auto:
-    - '^mcp__playwright__browser_(navigate|navigate_back|snapshot|take_screenshot|click|type|press_key|fill_form|find|wait_for|tabs|hover|select_option|resize|close|console_messages|network_requests?|handle_dialog|evaluate)$'   # evaluate: reads the page in the private, signed-out browser
-    - '^mcp__files__(read_|list_|directory_tree|search_files|get_file_info)'
-    - '^mcp__(fetch|time|weather|context7|youtube)__'
-    - '^mcp__apple_(notes|reminders|calendar|contacts|mail|messages)__apple_\w+_(diagnostics|list_|search_|get_|count_|find_|query|resolve_)'
+    - '^mcp__(fetch|time)__'
   guard_settings: [project]       # the guard loads only Samantha's own settings (no global hooks/plugins): faster, cheaper
-  guard_exclude: [paper, claude_ai_Claude_Docs, claude_ai_ElevenLabs, claude_ai_Sentry, claude_ai_Figma, claude_ai_PostHog, claude_ai_Meta_Ads, claude_ai_Google_Drive]   # the guard hands those jobs to workers
+  guard_exclude: []   # the guard hands those jobs to workers
   read_only_patterns: null        # regexes for MCP tool names that run without asking (default: get/list/search/read...)
   notifications: true             # macOS notification when a task finishes
   ack_sound: /System/Library/Sounds/Tink.aiff   # quiet tick when Samantha heard a command ("" = none)

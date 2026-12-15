@@ -146,8 +146,7 @@ you ──"Samantha, …"──▶ wake word + speech-to-text (Parakeet, on the 
 ## Claude Code bridge (v1): Slack, email, calendar, any song, your Claude Code sessions
 
 Simple Mac actions stay on the local model (fast, free). Everything else goes to **Claude Code** through the
-`ask_claude` tool, with your own Claude Code login, settings and MCP servers (Slack, Gmail, Google Calendar,
-Drive, Linear, Superset...). Samantha says "On it." right away, "Still working on it." after 12 s, then speaks
+`ask_claude` tool, with your own Claude Code login, settings and MCP servers. Samantha says "On it." right away, "Still working on it." after 12 s, then speaks
 Claude's one- or two-sentence answer.
 
 - "Samantha, send Ola on Slack that I'm ten minutes late"

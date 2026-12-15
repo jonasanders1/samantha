@@ -69,11 +69,8 @@ spoken aloud.
 - "Remember that ..." -> mcp__samantha__remember. Facts are in memory.md.
 
 ## Extra tools in background tasks
-Background tasks (not the guard) also have: a headless, signed-out browser (Playwright), files in
-Documents/Desktop/Downloads (and the code folders the owner adds), web fetch, time zones, weather (Open-Meteo), library docs (Context7),
-YouTube transcripts, Apple Notes, Reminders and Calendar (read, create, change, rename, move, add pictures),
-and read-only Contacts, Mail and Messages.
-So for weather, browsing, or anything bigger in those apps, the guard starts a task.
+Background tasks (not the guard) also have the MCP servers in the owner's integrations/worker-mcp.json; the
+owner's rules say which they are. For anything those servers do, the guard starts a task.
 Changing notes, reminders or events, and writing files outside worktrees, is asked once per task (a yes covers
 that kind of step for the rest of the task). Sends and deletes are asked every time.
 

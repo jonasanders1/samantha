@@ -1,16 +1,17 @@
 {
-  "_comment": "Extra MCP servers for Samantha's background tasks only (the guard never loads them). All free, no account or key.",
-  "playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.87", "--headless", "--isolated"]},
-  "files": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.3", "{home}/Documents", "{home}/Desktop", "{home}/Downloads"]},
-  "fetch": {"command": "uvx", "args": ["mcp-server-fetch"]},
-  "time": {"command": "uvx", "args": ["mcp-server-time", "--local-timezone", "{timezone}"]},
-  "weather": {"command": "npx", "args": ["-y", "open-meteo-mcp-server@2.5.8"]},
-  "context7": {"command": "npx", "args": ["-y", "@upstash/context7-mcp@4.9.9"]},
-  "youtube": {"command": "npx", "args": ["-y", "@kimtaeyoon83/mcp-server-youtube-transcript@0.1.1"]},
-  "apple_notes": {"command": "npx", "args": ["-y", "@mgcrea/mcp-apple-notes@1.46.0"]},
-  "apple_reminders": {"command": "npx", "args": ["-y", "@mgcrea/mcp-apple-reminders@1.46.0"]},
-  "apple_calendar": {"command": "npx", "args": ["-y", "@mgcrea/mcp-apple-calendar@1.46.0"]},
-  "apple_contacts": {"command": "npx", "args": ["-y", "@mgcrea/mcp-apple-contacts@1.46.0"]},
-  "apple_mail": {"command": "npx", "args": ["-y", "@mgcrea/mcp-apple-mail@1.46.0"]},
-  "apple_messages": {"command": "npx", "args": ["-y", "@mgcrea/mcp-apple-messages@1.46.0"]}
+  "_comment": "Extra MCP servers for Samantha's background tasks only (the guard never loads them). Your own list lives in integrations/worker-mcp.json in her home folder; this is only an example.",
+  "fetch": {
+    "command": "uvx",
+    "args": [
+      "mcp-server-fetch"
+    ]
+  },
+  "time": {
+    "command": "uvx",
+    "args": [
+      "mcp-server-time",
+      "--local-timezone",
+      "{timezone}"
+    ]
+  }
 }
