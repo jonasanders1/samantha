@@ -1,0 +1,57 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import os  # noqa: E402
+import tempfile  # noqa: E402
+
+import pytest  # noqa: E402
+
+# Tests never write to the real logs (transcript.log, requests.csv, tasks.csv...).
+os.environ["SAMANTHA_LOG_DIR"] = tempfile.mkdtemp(prefix="samantha-test-logs-")
+
+# ...and never read the owner's own data: a made-up owner (tests/fixtures/profile.yaml) and the repo's templates.
+import shutil  # noqa: E402
+
+_HOME = Path(tempfile.mkdtemp(prefix="samantha-test-home-"))
+os.environ["SAMANTHA_HOME"] = str(_HOME)
+_REPO = Path(__file__).resolve().parent.parent
+(_HOME / "agent").mkdir()
+shutil.copy(_REPO / "tests" / "fixtures" / "profile.yaml", _HOME / "profile.yaml")
+for _t in (_REPO / "agent").glob("*.example"):
+    shutil.copy(_t, _HOME / "agent" / _t.name[: -len(".example")])
+
+
+@pytest.fixture(autouse=True)
+def no_real_claude(monkeypatch):
+    """Tests never start Claude Code: the bridge is stubbed and ask_claude starts unconnected."""
+    import samantha.main as m
+    from samantha.tools import claude
+
+    monkeypatch.setattr(claude, "HANDLER", None)
+    monkeypatch.setattr(m, "setup_claude", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
+def no_real_spotify(monkeypatch):
+    """Tests never touch the Keychain or the Spotify Web API unless they swap in a fake client."""
+    from samantha import spotify
+
+    def not_connected():
+        raise spotify.NotConnected(spotify.NOT_CONNECTED)
+
+    monkeypatch.setattr(spotify, "client", not_connected)
+
+
+@pytest.fixture(autouse=True)
+def no_real_claude_code(monkeypatch):
+    """v2: tests must pass a fake client; starting the real Claude Code CLI fails the test."""
+    import claude_agent_sdk
+
+    class Refuse:
+        def __init__(self, *a, **k):
+            raise AssertionError("a test tried to start the real Claude Code (pass a fake client)")
+
+    monkeypatch.setattr(claude_agent_sdk, "ClaudeSDKClient", Refuse)

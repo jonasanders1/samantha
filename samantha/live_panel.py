@@ -1,0 +1,300 @@
+"""The live window (bottom centre): your words while you speak, then Samantha's status and her reply as she
+says it. Floats over everything on every Space and never takes focus. Main thread only; `show(state)` on
+every change and `tick()` ~8x a second (timer, bars, fade)."""
+from __future__ import annotations
+
+import math
+import time
+from typing import Callable
+
+import objc
+from AppKit import (NSAttributedString, NSBackingStoreBuffered, NSBezierPath, NSColor, NSEvent,
+                    NSFloatingWindowLevel, NSFontAttributeName, NSForegroundColorAttributeName,
+                    NSMakeRect, NSMutableAttributedString, NSPanel, NSScreen, NSTextField, NSView,
+                    NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary,
+                    NSWindowCollectionBehaviorStationary, NSWindowStyleMaskBorderless,
+                    NSWindowStyleMaskNonactivatingPanel)
+
+from . import brand
+from .brand import color, font
+from .live import LiveState
+
+W = 520
+PAD_X, PAD_TOP, PAD_BOTTOM = 20, 18, 14
+EDGE = 18           # transparent margin around the card (shadow)
+TEXT_W = W - 2 * PAD_X
+LINGER_S = 6.0
+MAX_CHARS = 280     # ~5 lines at 17 px: older words scroll off the top
+
+
+class SamLiveCard(NSView):
+    def initWithFrame_(self, frame):
+        self = objc.super(SamLiveCard, self).initWithFrame_(frame)
+        self.on_click = None
+        return self
+
+    def isFlipped(self):
+        return True
+
+    def drawRect_(self, rect):
+        b = self.bounds()
+        r = NSMakeRect(EDGE + 0.5, EDGE + 0.5, b.size.width - 2 * EDGE - 1, b.size.height - 2 * EDGE - 1)
+        p = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(r, 20, 20)
+        color("card").setFill()
+        p.fill()
+        color("border").setStroke()
+        p.setLineWidth_(1)
+        p.stroke()
+
+    def mouseUp_(self, e):
+        if self.on_click:
+            self.on_click()
+
+
+class SamLiveBars(NSView):
+    """12 small bars: follow the mic while listening, a slow grey ripple while thinking, a lively violet
+    pattern while speaking."""
+
+    def initWithFrame_(self, frame):
+        self = objc.super(SamLiveBars, self).initWithFrame_(frame)
+        self.mode, self.level, self.phase = "listening", 0.0, 0.0
+        self.history = [0.0] * 12
+        return self
+
+    def isFlipped(self):
+        return True
+
+    @objc.python_method
+    def step(self, mode: str, level: float) -> None:
+        self.mode, self.phase = mode, self.phase + (0.18 if mode == "thinking" else 0.6)
+        if mode == "listening":
+            self.history = self.history[1:] + [min(1.0, (level * 9) ** 0.6)]
+        self.setNeedsDisplay_(True)
+
+    def drawRect_(self, rect):
+        h = self.bounds().size.height
+        for i in range(12):
+            if self.mode == "listening":
+                k = 0.18 + 0.82 * self.history[i]
+                c = color("accent")
+            elif self.mode == "thinking":
+                k = 0.25 + 0.2 * (1 + math.sin(self.phase - i * 0.5)) / 2
+                c = color("idle")
+            else:
+                k = 0.3 + 0.6 * (0.5 + 0.5 * math.sin(self.phase * 0.9 + i * 1.7)) * (0.6 + 0.4 * math.sin(i))
+                c = color("accent")
+            bh = max(4.0, h * min(1.0, abs(k)))
+            c.setFill()
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+                NSMakeRect(i * 7, (h - bh) / 2, 4, bh), 2, 2).fill()
+
+
+class SamLiveLogo(NSView):
+    def drawRect_(self, rect):
+        brand.draw_bars(self.bounds().size.width, color("accent"))
+
+
+class SamLivePanel(NSPanel):
+    def canBecomeKeyWindow(self):
+        return False
+
+
+def _label(size=12, weight="regular", tint="secondary", lines=1, width=TEXT_W):
+    t = NSTextField.wrappingLabelWithString_("") if lines != 1 else NSTextField.labelWithString_("")
+    t.setFont_(font(size, weight))
+    t.setTextColor_(color(tint))
+    t.setSelectable_(False)
+    if lines != 1:
+        t.setPreferredMaxLayoutWidth_(width)
+        t.setMaximumNumberOfLines_(lines)
+    return t
+
+
+def _caps(text: str, tint: str):
+    t = _label(11, "semibold", tint)
+    t.setAttributedStringValue_(NSAttributedString.alloc().initWithString_attributes_(
+        text, {NSFontAttributeName: font(11, "semibold"), NSForegroundColorAttributeName: color(tint),
+               "NSKern": 0.9}))
+    return t
+
+
+def _tail(text: str, limit: int = MAX_CHARS) -> str:
+    return text if len(text) <= limit else "…" + text[-limit:].split(" ", 1)[-1]
+
+
+def you_text(state: LiveState, size: float = 17):
+    """Settled words white, the newest words grey, a violet caret while listening. Long text keeps its end."""
+    words = state.you.split()
+    settled, fresh = words[:state.stable_words], words[state.stable_words:]
+    limit = MAX_CHARS if state.mode == "listening" else 220
+    cut = False
+    while len(" ".join(settled + fresh)) > limit and (settled or fresh):
+        (settled or fresh).pop(0)
+        cut = True
+    s = NSMutableAttributedString.alloc().init()
+
+    def add(t, tint):
+        s.appendAttributedString_(NSAttributedString.alloc().initWithString_attributes_(
+            t, {NSFontAttributeName: font(size), NSForegroundColorAttributeName: color(tint)}))
+    if state.mode != "listening":
+        add(("… " if cut else "") + " ".join(settled + fresh), "secondary2")
+        return s
+    add(("… " if cut else "") + " ".join(settled), "text")
+    if fresh:
+        add((" " if settled else "") + " ".join(fresh), "#8f8b85")
+    add("▏" if not words else " ▏", "accent")
+    return s
+
+
+class LivePanel:
+    def __init__(self, on_open: Callable[[str], None] | None = None):
+        self.on_open = on_open or (lambda text: None)
+        self.state = LiveState()
+        self.win = SamLivePanel.alloc().initWithContentRect_styleMask_backing_defer_(
+            NSMakeRect(0, 0, W + 2 * EDGE, 200), NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel,
+            NSBackingStoreBuffered, False)
+        self.win.setOpaque_(False)
+        self.win.setBackgroundColor_(NSColor.clearColor())
+        self.win.setHasShadow_(True)
+        self.win.setLevel_(NSFloatingWindowLevel + 1)
+        self.win.setHidesOnDeactivate_(False)
+        self.win.setReleasedWhenClosed_(False)
+        self.win.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces
+                                        | NSWindowCollectionBehaviorFullScreenAuxiliary
+                                        | NSWindowCollectionBehaviorStationary)
+        self.win.setAlphaValue_(0.0)
+        self.card = SamLiveCard.alloc().initWithFrame_(NSMakeRect(0, 0, W + 2 * EDGE, 200))
+        self.card.on_click = lambda: self.on_open(" ".join(self.state.reply))
+        self.win.setContentView_(self.card)
+        self.you_label = _caps("YOU", "hint")
+        self.you = _label(17, lines=0)
+        self.her_label = _caps("SAMANTHA", "accent")
+        self.her = _label(17, lines=0)
+        self.logo = SamLiveLogo.alloc().initWithFrame_(NSMakeRect(0, 0, 26, 26))
+        self.bars = SamLiveBars.alloc().initWithFrame_(NSMakeRect(0, 0, 12 * 7, 26))
+        self.dot = brand_dot()
+        self.status = _label(12, tint="secondary")
+        self.hint = _label(12, tint="hint")
+        for v in (self.you_label, self.you, self.her_label, self.her, self.logo, self.bars, self.dot,
+                  self.status, self.hint):
+            self.card.addSubview_(v)
+        self.visible = False
+
+    # -- updates ---------------------------------------------------------------------------------------
+    def show(self, state: LiveState) -> None:
+        self.state = state
+        if state.mode == "hidden":
+            self._fade(False)
+            return
+        self._layout()
+        self._fade(True)
+
+    def tick(self, level: float = 0.0) -> None:
+        s = self.state
+        if not self.visible or s.mode == "hidden":
+            return
+        if s.finished and time.time() - s.finished > LINGER_S and not self._hovered():
+            self._fade(False)
+            return
+        if s.finished:
+            mode = "done"
+        else:
+            mode = {"listening": "listening", "thinking": "thinking", "waiting": "thinking"}.get(s.mode, "speaking")
+        if mode != "done":
+            self.bars.step(mode, level)
+        if s.mode == "listening":
+            self.status.setStringValue_(f"Listening · {_clock(time.time() - s.started)}")
+
+    # -- internals ---------------------------------------------------------------------------------------
+    def _hovered(self) -> bool:
+        p, f = NSEvent.mouseLocation(), self.win.frame()
+        return f.origin.x <= p.x <= f.origin.x + f.size.width and f.origin.y <= p.y <= f.origin.y + f.size.height
+
+    def _fade(self, show: bool) -> None:
+        if show and not self.visible:
+            self.visible = True
+            self.win.orderFrontRegardless()
+            self.win.animator().setAlphaValue_(1.0)
+        elif not show and self.visible:
+            self.visible = False
+            self.win.animator().setAlphaValue_(0.0)
+
+    def _layout(self) -> None:
+        s = self.state
+        y = EDGE + PAD_TOP
+        x = EDGE + PAD_X
+        self.you_label.setHidden_(not s.you and s.mode != "listening")
+        self.you.setHidden_(not s.you and s.mode != "listening")
+        if not self.you.isHidden():
+            self.you_label.setFrame_(NSMakeRect(x, y, TEXT_W, 14))
+            y += 14 + 6
+            self.you.setAttributedStringValue_(you_text(s, 17 if s.mode == "listening" else 14))
+            h = self.you.cell().cellSizeForBounds_(NSMakeRect(0, 0, TEXT_W, 10000)).height
+            self.you.setFrame_(NSMakeRect(x, y, TEXT_W, h))
+            y += h + 10
+        her = s.mode in ("thinking", "responding", "waiting")
+        self.her_label.setHidden_(not her)
+        self.her.setHidden_(not her)
+        if her:
+            self.her_label.setFrame_(NSMakeRect(x, y, TEXT_W, 14))
+            y += 14 + 6
+            if s.mode == "responding":
+                text, tint = _tail(" ".join(s.reply)), "text"
+            elif s.mode == "waiting":
+                text, tint = s.status, "text"
+            else:
+                text, tint = s.status or "Thinking…", "#8f8b85"
+            self.her.setStringValue_(text)
+            self.her.setTextColor_(color(tint))
+            h = self.her.cell().cellSizeForBounds_(NSMakeRect(0, 0, TEXT_W, 10000)).height
+            self.her.setFrame_(NSMakeRect(x, y, TEXT_W, h))
+            y += h + 10
+        y += 4
+        row = 26
+        self.logo.setFrame_(NSMakeRect(x, y, 26, 26))
+        self.bars.setFrame_(NSMakeRect(x + 26 + 12, y, 12 * 7, 26))
+        dot_tint, label, hint = {
+            "listening": ("accent", f"Listening · {_clock(time.time() - s.started)}", "Right ⌘ to send"),
+            "thinking": ("idle", "Thinking", "Right ⌘ to cancel"),
+            "waiting": ("waiting", "Needs your OK", "Yes / No on the card, or tap and say it"),
+            "responding": ("done", "Done" if s.finished else "Speaking",
+                           "Click for the full answer" if s.finished else "Right ⌘ to interrupt"),
+        }[s.mode]
+        self.dot.fill = color(dot_tint)
+        self.dot.setNeedsDisplay_(True)
+        sx = x + 26 + 12 + 12 * 7 + 14
+        self.dot.setFrame_(NSMakeRect(sx, y + 9.5, 7, 7))
+        self.status.setStringValue_(label)
+        self.status.setFrame_(NSMakeRect(sx + 13, y + 5, 170, 16))
+        self.hint.setStringValue_(hint)
+        self.hint.sizeToFit()
+        hw = self.hint.frame().size.width
+        self.hint.setFrame_(NSMakeRect(EDGE + W - PAD_X - hw, y + 5, hw, 16))
+        if s.mode != "listening":
+            self.bars.step({"thinking": "thinking", "waiting": "thinking"}.get(s.mode, "speaking"), 0)
+        height = y + row + PAD_BOTTOM + EDGE
+        vf = NSScreen.mainScreen().visibleFrame()
+        self.win.setFrame_display_(NSMakeRect(vf.origin.x + (vf.size.width - (W + 2 * EDGE)) / 2,
+                                              vf.origin.y + 40, W + 2 * EDGE, height), True)
+        self.card.setFrame_(NSMakeRect(0, 0, W + 2 * EDGE, height))
+        self.card.setNeedsDisplay_(True)
+
+
+def _clock(s: float) -> str:
+    s = int(max(0, s))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def brand_dot():
+    from .panel import SamBox
+
+    return SamBox.alloc().initWithFill_stroke_radius_(color("accent"), None, 3.5)
+
+
+def _snapshot(self, path) -> None:
+    from .panel import Panel
+
+    Panel.snapshot(self, path)
+
+
+LivePanel.snapshot = _snapshot

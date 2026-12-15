@@ -1,0 +1,15 @@
+# Core (Apple Silicon Mac, Python 3.11+)
+ollama>=0.6
+parakeet-mlx>=0.8
+mlx-audio>=0.6
+misaki[en]>=0.9          # Kokoro's English text-to-phoneme step
+onnxruntime>=1.18        # runs Silero VAD without PyTorch
+sounddevice>=0.5
+numpy>=1.26
+pyyaml>=6
+pynput>=1.8              # global hotkey
+rumps>=0.4               # menu bar app
+# silero-vad is installed separately with --no-deps (see setup.sh) so PyTorch is not pulled in.
+claude-agent-sdk>=0.2   # Claude Code bridge (ask_claude): uses your Claude Code login and MCP servers
+garminconnect==0.3.22   # Garmin: read-only health data (Connect Garmin… in the menu)
+pyobjc-framework-Contacts==13.1   # names only, for the automatic vocabulary

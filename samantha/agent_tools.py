@@ -1,0 +1,349 @@
+"""MCP tools Samantha gives to the guard and workers, and the ClaudeAgentOptions they run with."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from . import profile
+from .agent_core import AGENT_DIR, Gate
+from .claude_bridge import samantha_mcp_tools
+
+
+def _text(s: str) -> dict:
+    return {"content": [{"type": "text", "text": s}]}
+
+
+def task_tools(manager) -> list:
+    from claude_agent_sdk import tool
+
+    @tool("start_task", "Start a background worker (its own Claude Code session with all tools) for anything that "
+          "takes longer than ~10 seconds or several steps: coding, research, writing, fixing, reviewing. "
+          "name: 2-4 spoken-friendly words. instructions: complete and self-contained (the worker can't see "
+          "this conversation). kind: 'coding' for writing or changing code in a repo (stronger, pricier model), "
+          "otherwise 'general'. project: the work area (see <routing>) for anything about that company (code, "
+          "Sentry, Stripe, tickets, mail): the worker only gets that company's accounts. personal or empty otherwise.",
+          {"type": "object", "properties": {"name": {"type": "string"}, "instructions": {"type": "string"},
+                                            "kind": {"type": "string", "enum": ["general", "coding"]},
+                                            "project": {"type": "string", "enum": list(profile.project_names()) + [""]}},
+           "required": ["name", "instructions"]})
+    async def start_task(args):
+        return _text(manager.start(args.get("name", "task"), args.get("instructions", ""),
+                                   args.get("kind", "general"), args.get("project", "")))
+
+    @tool("rename_task", "Rename a background task (e.g. when its subject was misheard and corrected).",
+          {"type": "object", "properties": {"name": {"type": "string"}, "new_name": {"type": "string"}},
+           "required": ["name", "new_name"]})
+    async def rename_task(args):
+        return _text(manager.rename(args.get("name", ""), args.get("new_name", "")))
+
+    @tool("list_tasks", "List Samantha's background tasks with their status and latest progress.",
+          {"type": "object", "properties": {}})
+    async def list_tasks(args):
+        return _text(manager.list())
+
+    @tool("task_status", "Status, latest progress and the full final report of one background task. Use it to "
+          "answer questions about a finished task's result yourself instead of messaging the task.",
+          {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]})
+    async def task_status(args):
+        return _text(manager.status(args.get("name", "")))
+
+    @tool("message_task", "Give a background task more instructions (or continue a finished one).",
+          {"type": "object", "properties": {"name": {"type": "string"}, "text": {"type": "string"}},
+           "required": ["name", "text"]})
+    async def message_task(args):
+        return _text(manager.message(args.get("name", ""), args.get("text", "")))
+
+    @tool("cancel_task", "Stop a running background task.",
+          {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]})
+    async def cancel_task(args):
+        return _text(manager.cancel(args.get("name", "")))
+
+    return [start_task, rename_task, list_tasks, task_status, message_task, cancel_task]
+
+
+def context_tools(snapshot: Callable[[], str]) -> list:
+    from claude_agent_sdk import tool
+
+    from . import context
+
+    @tool("mac_context", "What's on the Mac right now: time, frontmost app, browser page, clipboard, music.",
+          {"type": "object", "properties": {}})
+    async def mac_context(args):
+        return _text(snapshot())
+
+    @tool("screenshot", "Take a screenshot of the user's screen; returns a PNG path to Read and look at.",
+          {"type": "object", "properties": {}})
+    async def screenshot(args):
+        try:
+            return _text(f"Screenshot saved to {context.screenshot()}. Read that file to see the screen.")
+        except RuntimeError as e:
+            return _text(f"Error: {e}")
+
+    @tool("remember", "Save a fact about the user for future conversations ('remember that ...').",
+          {"type": "object", "properties": {"fact": {"type": "string"}}, "required": ["fact"]})
+    async def remember(args):
+        return _text(context.remember(args.get("fact", "")))
+
+    @tool("add_rule", "Add a standing rule for Samantha ('add a rule: ...'). The user is asked to confirm.",
+          {"type": "object", "properties": {"rule": {"type": "string"}}, "required": ["rule"]})
+    async def add_rule(args):
+        return _text(context.add_rule(args.get("rule", "")))
+
+    @tool("add_word", "Teach Samantha a word (name, company, product) and, if known, how speech recognition "
+          "misheard it, e.g. term 'Kubernetes', heard_as 'Cooper Netties'. Use it whenever the user corrects a word.",
+          {"type": "object", "properties": {"term": {"type": "string"}, "heard_as": {"type": "string"}},
+           "required": ["term"]})
+    async def add_word(args):
+        from . import vocabulary
+
+        return _text(vocabulary.add(args.get("term", ""), args.get("heard_as", "")))
+
+    @tool("learn", "Remember a correction about HOW to do things, as one short rule, when the user corrects you or "
+          "says 'always do X when I say Y': e.g. 'wrong profile, Linear is in my work Chrome' -> 'Linear opens "
+          "in the work Chrome profile'; 'that's the other company' -> 'The checkout page belongs to <company>'. Then say in "
+          "one line what you learned and redo the task the right way. Facts about the user go to remember instead.",
+          {"type": "object", "properties": {"rule": {"type": "string"}}, "required": ["rule"]})
+    async def learn(args):
+        from . import routing
+
+        return _text(routing.learn(args.get("rule", "")))
+
+    return [mac_context, screenshot, remember, add_rule, add_word, learn]
+
+
+def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,
+                  partial: bool, resume: str | None = None, max_turns: int | None = None,
+                  setting_sources: list[str] | None = None, exclude: list[str] | None = None,
+                  extra_servers: dict | None = None, agents: dict | None = None) -> Any:
+    from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, create_sdk_mcp_server
+
+    AGENT_DIR.mkdir(parents=True, exist_ok=True)
+    # Whole MCP servers Samantha doesn't need (each one costs tokens and start-up time).
+    disallowed = [f"mcp__{s}" for s in cfg.get("mcp_exclude", []) + list(exclude or [])]
+    return ClaudeAgentOptions(
+        cwd=str(AGENT_DIR),
+        # "user": the user's MCP servers, plugins and hooks; "project": Samantha's own CLAUDE.md, skills, .mcp.json
+        setting_sources=setting_sources or ["user", "project"],
+        system_prompt={"type": "preset", "preset": "claude_code", "append": system_prompt},
+        model=model or None,
+        max_turns=max_turns,
+        permission_mode="default",
+        mcp_servers={"samantha": create_sdk_mcp_server("samantha", "2.0", tools), **(extra_servers or {})},
+        disallowed_tools=disallowed,
+        hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[gate.hook])]},
+        can_use_tool=gate.can_use_tool,
+        include_partial_messages=partial,
+        add_dirs=[str(p) for p in cfg.get("add_dirs", [])],
+        resume=resume,
+        env={k: str(v) for k, v in (cfg.get("env") or {}).items()},
+        # A screenshot read back as an image is ~0.5 MB of base64 in one message; the default 1 MB cap crashed a turn.
+        max_buffer_size=32 * 1024 * 1024,
+        agents=agents or None,
+    )
+
+
+HANDS_PROMPT = """
+You are Samantha's hands: you operate Mac apps for her through the mcp__samantha__ui_ tools, fast and exactly.
+- Start with ui_open (if the app isn't in front) and one ui_look. Then do as many known steps as you can in one
+  ui_do call, targeting controls by label. ui_do, ui_click, ui_key and ui_menu return the window afterwards
+  ("Window now:"): read that instead of calling ui_look again.
+- Fill fields by name with ui_fill / ui_do fill (To, Subject, Message body, or a label). Never press Tab between
+  fields. Never type passwords or sign in.
+- Send, Delete, Pay, Submit and the like: only if your instructions say to; press it on its own (ui_click or
+  ui_key), the user is asked. ui_do stops before them by itself. If a tool says "Stopped", stop.
+- A screenshot + ui_click_xy only when the controls list has nothing usable.
+- Finish with one or two plain sentences: what you did and what's on screen now, or exactly what blocked you.
+""".strip()
+
+HANDS_TOOLS = ["mcp__samantha__ui_open", "mcp__samantha__ui_look", "mcp__samantha__ui_do", "mcp__samantha__ui_fill",
+               "mcp__samantha__ui_click", "mcp__samantha__ui_set", "mcp__samantha__ui_focus", "mcp__samantha__ui_type",
+               "mcp__samantha__ui_key", "mcp__samantha__ui_menu", "mcp__samantha__ui_scroll",
+               "mcp__samantha__ui_click_xy", "mcp__samantha__screenshot", "Read"]
+
+
+def hands_agents(cfg: dict) -> dict:
+    """The "mac-hands" subagent: the clicking steps on a fast model (Claude Code's own model choice, so it runs on
+    the user's Claude Code login like everything else). agent.ui_model in config.yaml; "" turns it off."""
+    model = cfg.get("ui_model", "haiku")
+    if not model:
+        return {}
+    from claude_agent_sdk import AgentDefinition
+
+    return {"mac-hands": AgentDefinition(
+        description="Operates a Mac app's window step by step (forms, settings, several screens) with the ui_ tools.",
+        prompt=HANDS_PROMPT, tools=HANDS_TOOLS, model=model, maxTurns=int(cfg.get("ui_max_turns", 25)))}
+
+
+def ui_tools() -> list:
+    """Use any Mac app: read its window (Accessibility), click, fill in, type, keys, menus, scroll (samantha.uiax)."""
+    import asyncio
+
+    from claude_agent_sdk import tool
+
+    from . import uiax
+
+    async def run(fn, *a, **k) -> dict:
+        try:
+            res = await asyncio.to_thread(fn, *a, **k)
+            note = uiax.take_notes()  # an app that had to come forward: she says so out loud
+            return _text(res + (f"\n\nNote: {note}" if note else ""))
+        except uiax.Stopped as e:
+            uiax.take_notes()
+            return _text(str(e))
+        except Exception as e:  # noqa: BLE001
+            return _text(f"Error: {e}")
+
+    obj = lambda props, req=(): {"type": "object", "properties": props, "required": list(req)}
+    S, I = {"type": "string"}, {"type": "integer"}
+
+    @tool("ui_open", "Open (or bring to front) a Mac app by name, e.g. 'Microsoft Outlook', 'TextEdit', 'Slack', "
+          "'Google Chrome'. window: part of a window title, or for a browser a tab's title or address ('Gmail', "
+          "'mail.google.com'), to bring that window or tab to the front first.",
+          obj({"app": S, "window": S}, ["app"]))
+    async def ui_open(a):
+        return await run(uiax.open_app, a.get("app", ""), a.get("window") or "")
+
+    @tool("ui_look", "List the controls in an app's front window with ids (buttons, fields with their values, rows, "
+          "links) plus some visible text. app: name (default: the frontmost app). query: only controls whose label "
+          "or value contains it. Look again after anything that changes the window: ids are only valid until then.",
+          obj({"app": S, "query": S}))
+    async def ui_look(a):
+        return await run(uiax.look, a.get("app") or None, a.get("query") or "")
+
+    async def then_look(app_name, fn, *args) -> dict:
+        """Do an action, then (once the app has settled) show its window if it changed: no extra ui_look turn."""
+        def go():
+            since = uiax.window_version(app_name)
+            res = fn(*args)
+            if uiax.FAILED.search(res.splitlines()[0] if res else ""):
+                return res
+            w = uiax.after(app_name, since)
+            return res + ("\n\nWindow now:\n" + w if w else "\n(the window didn't change)" if since is not None else "")
+        return await run(go)
+
+    @tool("ui_do", "Do several UI steps in one call (much faster than one call per step), then see the window once. "
+          "steps: list of {do: open|look|click|fill|set|focus|type|key|menu|scroll|wait, ...}: open {app, window?}, "
+          "click {id or label, double?}, fill {field, text}, set {id or label, text}, focus {id or label}, type "
+          "{text}, key {keys}, menu {path}, scroll {direction, amount?}, wait {seconds?} (default: until the app "
+          "settles). label finds the control by its name, so steps after a window change need no new look. "
+          "app: the app the steps are in. Stops at the first step that fails, and before any step that sends, "
+          "deletes, pays or submits: then call that one step on its own (ui_click/ui_key) and the user is asked.",
+          {"type": "object", "properties": {"app": S, "steps": {
+              "type": "array", "description": 'e.g. [{"do": "menu", "path": "File > New"}, {"do": "click", "label": '
+              '"OK"}]; text steps like "click OK", "key cmd+n", "type hi", "fill Subject: Lunch" work too',
+              "items": {"type": ["object", "string"]}}}, "required": ["steps"]})
+    async def ui_do(a):
+        return await run(uiax.run_steps, a.get("app") or None, a.get("steps") or [])
+
+    @tool("ui_click", "Click/press a control by its id from ui_look (double: true to double-click). Send, Delete, "
+          "Pay, Submit and the like ask the user first. The result shows the window afterwards if it changed.",
+          obj({"id": I, "double": {"type": "boolean"}}, ["id"]))
+    async def ui_click(a):
+        try:
+            app_name = uiax._item(a.get("id")).app
+        except ValueError:
+            app_name = None
+        return await then_look(app_name, uiax.click, a.get("id"), bool(a.get("double")))
+
+    @tool("ui_fill", "Best way to fill a form or email: fill the field with this name ('To', 'Subject', 'Message "
+          "body', 'Cc', or a label from ui_look) with text. Finds it by name, checks the cursor is in it, types, and "
+          "reads it back (addresses become recipients one by one). Use it instead of Tab between fields.",
+          obj({"field": S, "text": S, "app": S}, ["field", "text"]))
+    async def ui_fill(a):
+        return await run(uiax.fill, a.get("app") or None, a.get("field") or a.get("name") or "",
+                         a.get("text") if a.get("text") is not None else a.get("value", ""))
+
+    @tool("ui_set", "Put text into a field by its id (replaces what's there; never password fields).",
+          obj({"id": I, "text": S}, ["id", "text"]))
+    async def ui_set(a):
+        return await run(uiax.set_value, a.get("id"), a.get("text") if a.get("text") is not None else a.get("value", ""))
+
+    @tool("ui_focus", "Put the cursor in a control by its id (e.g. a message body before ui_type).",
+          obj({"id": I}, ["id"]))
+    async def ui_focus(a):
+        return await run(uiax.focus, a.get("id"))
+
+    @tool("ui_type", "Type text where the cursor is (app: bring that app to front first). New lines become "
+          "Shift+Return so chat apps don't send.", obj({"text": S, "app": S}, ["text"]))
+    async def ui_type(a):
+        return await run(uiax.type_text, a.get("text", ""), a.get("app") or None)
+
+    @tool("ui_key", "Press a key or shortcut: 'cmd+n', 'tab', 'escape', 'return', 'cmd+shift+4' (app: bring it to "
+          "front first). Keys that send (Cmd+Return, Return in chat apps) ask the user first.",
+          obj({"keys": S, "app": S}, ["keys"]))
+    async def ui_key(a):
+        return await then_look(a.get("app") or None, uiax.type_keys, a.get("keys") or a.get("key") or "",
+                               a.get("app") or None)
+
+    @tool("ui_menu", "Choose a menu-bar item: path like 'File > New Message' or 'View > Show Sidebar'.",
+          obj({"path": S, "app": S}, ["path"]))
+    async def ui_menu(a):
+        return await then_look(a.get("app") or None, uiax.menu, a.get("path", ""), a.get("app") or None)
+
+    @tool("ui_scroll", "Scroll the front window (or over control id): direction up/down/left/right, amount lines.",
+          obj({"direction": S, "amount": I, "id": I}))
+    async def ui_scroll(a):
+        return await run(uiax.scroll, a.get("direction", "down"), int(a.get("amount") or 5), a.get("id"))
+
+    @tool("ui_click_xy", "Last resort when ui_look shows nothing useful: click at screen point x,y (points, from a "
+          "screenshot: its pixels are screen points).",
+          obj({"x": {"type": "number"}, "y": {"type": "number"}, "double": {"type": "boolean"}}, ["x", "y"]))
+    async def ui_click_xy(a):
+        return await run(uiax.click_xy, a.get("x"), a.get("y"), bool(a.get("double")))
+
+    @tool("ui_mode", "How you work in apps. background (default): apps stay behind, the mouse doesn't move, the "
+          "user keeps working. watch: apps come to the front and a marker shows each click so the user can follow. "
+          "Switch when the user says so ('show me', 'let me watch' -> watch; 'do it in the background' -> "
+          "background). No mode: say which is on.", obj({"mode": S}))
+    async def ui_mode(a):
+        m = (a.get("mode") or "").strip()
+        if not m:
+            return _text(f"{uiax.mode().title()} mode is on.")
+        res = uiax.set_mode(m)
+        if not res.startswith("Unknown"):
+            try:
+                from . import config as config_mod
+
+                config_mod.save_value("agent", "ui_mode", uiax.mode())
+            except Exception:
+                pass
+        return _text(res)
+
+    return [ui_open, ui_look, ui_do, ui_fill, ui_click, ui_set, ui_focus, ui_type, ui_key, ui_menu, ui_scroll,
+            ui_click_xy, ui_mode]
+
+
+class _ToolHost:
+    """samantha_mcp_tools wants a bridge-like object; it only needs nothing from it now."""
+
+
+def samantha_tools() -> list:
+    return samantha_mcp_tools(_ToolHost())
+
+
+def _timezone() -> str:
+    """The Mac's time zone name ("Europe/Oslo"), from /etc/localtime."""
+    import os
+
+    try:
+        return os.path.realpath("/etc/localtime").split("zoneinfo/", 1)[1]
+    except (IndexError, OSError):
+        return "UTC"
+
+
+def load_worker_servers(path) -> dict:
+    """Extra stdio MCP servers for background tasks (agent/worker-mcp.json). Keys starting with _ are comments."""
+    import json
+    from pathlib import Path
+
+    if not path:
+        return {}
+    p = Path(path).expanduser()
+    if not p.is_absolute():
+        own = profile.user_file(p.name)  # the owner's copy (it names their folders) wins over the repo's template
+        p = own if own.exists() else AGENT_DIR.parent / p
+    if not p.exists():
+        return {}
+    text = p.read_text().replace("{home}", str(Path.home())).replace("{timezone}", _timezone())
+    data = json.loads(text)
+    return {k: v for k, v in data.items() if not k.startswith("_") and isinstance(v, dict)}

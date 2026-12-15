@@ -1,0 +1,679 @@
+"""Menu bar app: python -m samantha.menubar  (normally started by ~/Applications/Samantha.app)
+
+Shows Samantha's state in the menu bar and runs the voice loop in the background.
+Say "Samantha, ..." or tap the shortcut (right Option by default), then speak.
+Only one copy runs at a time.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import os
+import re
+import queue
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+import rumps
+
+from . import config as config_mod
+from .main import quiet_startup, run_voice
+
+ICONS = {"loading": "◌", "ready": "◉", "listening": "●", "thinking": "◍", "speaking": "◎", "paused": "○",
+         "waiting": "?"}
+LABELS = {"loading": "Samantha · loading…", "ready": "Samantha · ready: tap Right Command to talk",
+          "listening": "Samantha · listening: tap Right Command to stop",
+          "waiting": "Samantha · needs your OK (window, or tap Right Command and say it)",
+          "thinking": "Samantha · thinking…", "speaking": "Samantha · speaking…",
+          "paused": "Samantha · paused: only the shortcut works"}
+APP_PATH = os.path.expanduser("~/Applications/Samantha.app")
+LOGIN_NAME = "Samantha"
+
+
+def single_instance(lock_path) -> object | None:
+    """Hold an exclusive lock for the life of the process. None if another copy holds it."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(lock_path, "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    f.write(str(os.getpid()))
+    f.flush()
+    return f
+
+
+def ensure_ollama(host: str, wait_s: int = 30) -> bool:
+    """Start the Ollama service if it isn't answering."""
+    def up() -> bool:
+        try:
+            urllib.request.urlopen(f"{host}/api/version", timeout=2)
+            return True
+        except Exception:
+            return False
+
+    if up():
+        return True
+    for brew in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew"):
+        if os.path.exists(brew):
+            subprocess.run([brew, "services", "start", "ollama"], capture_output=True)
+            break
+    for _ in range(wait_s):
+        if up():
+            return True
+        time.sleep(1)
+    return False
+
+
+def request_shortcut_permissions() -> dict:
+    """Ask macOS for what the global shortcut needs. Shows the system prompts only if not yet allowed."""
+    state = {}
+    try:
+        from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
+
+        state["accessibility"] = bool(AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True}))
+    except Exception as e:
+        state["accessibility"] = f"unknown ({e})"
+    try:
+        import Quartz
+
+        state["input_monitoring"] = bool(Quartz.CGPreflightListenEventAccess()) or bool(Quartz.CGRequestListenEventAccess())
+    except Exception as e:
+        state["input_monitoring"] = f"unknown ({e})"
+    return state
+
+
+def _osa(script: str) -> str:
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=15)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def login_item_enabled() -> bool:
+    return LOGIN_NAME in _osa('tell application "System Events" to get the name of every login item').split(", ")
+
+
+def set_login_item(on: bool) -> None:
+    if on:
+        _osa(f'tell application "System Events" to make login item at end with properties '
+             f'{{path:"{APP_PATH}", hidden:true, name:"{LOGIN_NAME}"}}')
+    else:
+        _osa(f'tell application "System Events" to delete login item "{LOGIN_NAME}"')
+
+
+class SamanthaApp(rumps.App):
+    def __init__(self):
+        super().__init__("Samantha", title="", quit_button=None)
+        self.state = "loading"
+        self._icon_key = None
+        self._phase = 0.0
+        self.task_manager = None
+        self._ui: queue.Queue = queue.Queue()
+        self.cfg = config_mod.load()
+        if self.cfg["trigger"]["mode"] == "enter":  # no terminal in a menu bar app
+            self.cfg["trigger"]["mode"] = "always"
+        quiet_startup(self.cfg)
+        self.trigger = None
+        from .trigger import SHORTCUT_PRESETS
+
+        tc = self.cfg["trigger"]
+        push = tc.get("mode") == "push"
+        hk = tc.get("shortcut", "<cmd_r>") if push else tc.get("hotkey")
+        key = SHORTCUT_PRESETS.get(hk, hk)
+        self.state_item = rumps.MenuItem(LABELS["loading"])
+        self.talk_item = rumps.MenuItem(f"Talk now  (or tap {key})", callback=self.talk)
+        self.pause_item = rumps.MenuItem("Pause the shortcut" if push else "Pause listening for her name",
+                                         callback=self.toggle_pause)
+        self.wake_item = rumps.MenuItem("Listen for \u201cHey Samantha\u201d", callback=self.toggle_voice_wake)
+        self.wake_item.state = bool(tc.get("voice_wake", True)) and push
+        self.wake_pause_item = rumps.MenuItem("Pause listening for 1 hour", callback=self.pause_voice_wake)
+        self.login_item = rumps.MenuItem("Start at login", callback=self.toggle_login)
+        self.spotify_item = rumps.MenuItem("Connect Spotify…", callback=self.connect_spotify)
+        self.garmin_item = rumps.MenuItem("Connect Garmin…", callback=self.connect_garmin)
+        self.imap_mail_item = rumps.MenuItem("Connect mail…", callback=self.connect_imap_mail)
+        self.shortcut_item = rumps.MenuItem(f"Shortcut: {key}")
+        presets = dict(SHORTCUT_PRESETS)
+        if hk and hk not in presets:
+            presets[hk] = hk
+        for value, label in presets.items():
+            item = rumps.MenuItem(label, callback=lambda it, v=value: self.set_shortcut(v))
+            item.state = value == hk
+            self.shortcut_item.add(item)
+        self.tasks_item = rumps.MenuItem("Tasks: none")
+        from .live import LiveFeed
+
+        show_live = bool((self.cfg.get("ui") or {}).get("live_window", True))
+        self.live = LiveFeed(on_change=lambda st: self.ui(lambda: self._live_panel().show(st)), enabled=show_live)
+        self.live_item = rumps.MenuItem("Show live window", callback=self.toggle_live)
+        self.live_item.state = show_live
+        from . import soul
+
+        acfg = self.cfg.get("agent") or {}
+        self.soul_item = None
+        if soul.enabled(acfg):  # the personality menu only exists once agent.soul is on
+            self.soul_item = rumps.MenuItem(f"Personality: {soul.mode(acfg).title()}")
+            for m in soul.MODES:
+                it = rumps.MenuItem(m.title(), callback=lambda it, v=m: self.set_personality(v))
+                it.state = m == soul.mode(acfg)
+                self.soul_item.add(it)
+        from . import sensitivity
+        from .mic_menu import MicMenu
+
+        sensitivity.configure(self.cfg["stt"], self.cfg.get("trigger"))
+        self.mic_menu = MicMenu(on_change=self.set_sensitivity, on_open=self._meter)
+        self.mic_item = rumps.MenuItem("Mic sensitivity")
+        self.mic_item._menuitem.setView_(self.mic_menu.view)
+        self.mic_auto_item = rumps.MenuItem("Auto mic sensitivity (learns your voice)",
+                                            callback=lambda it: self.set_sensitivity("auto" if not it.state else "manual"))
+        self.mic_auto_item.state = sensitivity.SENS.auto
+        self._meter_stream = None
+        mode_now = str(acfg.get("ui_mode") or "background")
+        self.ui_mode_item = rumps.MenuItem("Working in apps")
+        for m, title in (("background", "In the background"), ("watch", "Show me (apps come forward)")):
+            it = rumps.MenuItem(title, callback=lambda it, v=m: self.set_ui_mode(v))
+            it.state = m == mode_now
+            self.ui_mode_item.add(it)
+        self.follow_item = rumps.MenuItem("Keep listening after she replies", callback=self.toggle_follow)
+        self.follow_item.state = str(tc.get("follow_up", "always")) != "off"
+        self.task_lines: list[str] = []
+        self._tasks_dirty = False
+        self.menu = [self.state_item, None, self.talk_item, self.wake_item, self.wake_pause_item, self.pause_item, self.shortcut_item, self.live_item] + ([self.soul_item] if self.soul_item else []) + [self.ui_mode_item, self.follow_item, None, self.mic_item, self.mic_auto_item, None, self.tasks_item, None,
+                     self.spotify_item, self.garmin_item, self.imap_mail_item, self.login_item, "Set up permissions…", "Open transcript", "Open log", "Edit vocabulary…", "Refresh vocabulary now", "Learned rules…", None, "Quit Samantha"]
+        threading.Thread(target=self._spotify_status, daemon=True).start()
+        threading.Thread(target=self._garmin_status, daemon=True).start()
+        threading.Thread(target=self._imap_mail_status, daemon=True).start()
+        from . import vocab_auto
+        vocab_auto.run_daily(log=lambda m: print(m, flush=True))  # names from Contacts, Slack... once a day
+        from . import routing
+        found = {k: bool(routing.profile_dir(k)[0]) for k in routing.area_emails()}
+        print(f"[routing] Chrome profiles: {len(routing.chrome_profiles())} found, matched {found}", flush=True)
+        if os.path.exists(APP_PATH):
+            threading.Thread(target=lambda: (lambda on: self.ui(lambda: setattr(self.login_item, "state", on)))(
+                login_item_enabled()), daemon=True).start()
+        threading.Thread(target=self._run, daemon=True).start()
+        if os.environ.pop("SAMANTHA_SETUP_PERMISSIONS", "") == "1":
+            threading.Thread(target=self._setup_permissions, daemon=True).start()
+        rumps.Timer(self._refresh_tasks, 2).start()
+        rumps.Timer(self._drain_ui, 0.1).start()
+        rumps.Timer(self._draw_icon, 0.12).start()
+
+    def ui(self, fn) -> None:
+        """AppKit may only be touched on the main thread (doing it elsewhere crashed Samantha): queue it."""
+        self._ui.put(fn)
+
+    def _drain_ui(self, _):
+        while True:
+            try:
+                fn = self._ui.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001
+                print(f"[menu] {e!r}", flush=True)
+
+    def set_shortcut(self, value: str) -> None:
+        """Menu: pick a shortcut. Saved to config.yaml and used right away."""
+
+        from .trigger import SHORTCUT_PRESETS
+
+        config_mod.save_value("trigger", "shortcut", value)
+        self.cfg["trigger"]["shortcut"] = value
+        name = SHORTCUT_PRESETS.get(value, value)
+        for item in self.shortcut_item.values():
+            item.state = item.title == name
+        self.shortcut_item.title = f"Shortcut: {name}"
+        self.talk_item.title = f"Talk now  (or tap {name})"
+        ok = self.trigger.set_hotkey(value) if hasattr(self.trigger, "set_hotkey") else False
+        print(f"Shortcut set to {name}" + ("" if ok else " (key listener not running: check permissions)"), flush=True)
+
+    def _draw_icon(self, _):
+        """Menu bar icon: still bars when idle, bars moving with your voice while listening, a slow ripple while
+        thinking, a peach dot when Samantha needs your OK. Only redrawn when something changes."""
+        item = getattr(getattr(self, "_nsapp", None), "nsstatusitem", None)
+        if item is None:
+            return
+        from . import brand, stt
+
+        lp = getattr(self, "live_panel", None)
+        if lp is not None:
+            lp.tick(stt.LEVEL[0])
+        s = self.state
+        if s == "listening":
+            self._phase += 0.5
+            lvl = min(1.0, (stt.LEVEL[0] * 9) ** 0.6)
+            key = ("l", round(lvl, 1), round(self._phase, 1))
+            img = lambda: brand.menubar_image(level=max(0.08, lvl), phase=self._phase)  # noqa: E731
+        elif s in ("thinking", "speaking"):
+            self._phase += 0.25
+            key = ("t", round(self._phase, 1))
+            img = lambda: brand.menubar_image(level=0.35 if s == "thinking" else 0.6, phase=self._phase)  # noqa: E731
+        elif s == "waiting":
+            key, img = ("w",), lambda: brand.menubar_image(dot="waiting")
+        else:
+            key, img = (s == "paused",), lambda: brand.menubar_image()
+        if key == self._icon_key:
+            return
+        self._icon_key = key
+        button = item.button()
+        button.setImage_(img())
+        button.setAlphaValue_(0.45 if s in ("paused", "loading") else 1.0)
+        if self.title:
+            self.title = ""
+
+    def _on_tasks(self, manager):
+        """Called from the agents thread: remember the lines, the timer draws them on the main thread."""
+        self.task_manager = manager
+        lines = []
+        for t in list(manager.tasks.values())[-8:]:
+            icon = {"starting": "…", "running": "⏳", "done": "✓", "failed": "✗", "cancelled": "–"}.get(t.status, "?")
+            detail = t.last_update if t.status == "running" else (t.result or t.error or t.status)
+            lines.append(f"{icon} {t.name} ({t.age()}): {detail}"[:90])
+        self.task_lines = lines
+        self._tasks_dirty = True
+
+    def _refresh_tasks(self, _):
+        m = self.task_manager
+        if m is not None and (self._tasks_dirty or m.running()):
+            from .panel import task_rows
+
+            rows = task_rows(m)
+            if any(r["status"] in ("starting", "running") for r in rows) or getattr(self, "panel", None):
+                self._panel().set_tasks(rows)
+        if not self._tasks_dirty:
+            return
+        self._tasks_dirty = False
+        running = sum(1 for line in self.task_lines if line.startswith(("⏳", "…")))
+        self.tasks_item.title = f"Tasks: {running} running" if running else (
+            "Tasks" if self.task_lines else "Tasks: none")
+        if self.tasks_item._menu is not None:
+            self.tasks_item.clear()
+        for line in reversed(self.task_lines):
+            self.tasks_item.add(rumps.MenuItem(line))
+
+    def _run(self):
+        try:
+            v2 = self.cfg.get("brain", "claude") == "claude"
+            if not v2:
+                self.ui(lambda: setattr(self.state_item, "title", "Starting Ollama…"))
+                if not ensure_ollama(self.cfg["llm"]["host"]):
+                    raise RuntimeError("Ollama is not running. Run: brew services start ollama")
+            perms = request_shortcut_permissions()
+            print(f"Shortcut permissions: {perms}", flush=True)
+            try:
+                from . import permissions
+                print(f"Permissions: {permissions.status()}", flush=True)
+            except Exception as e:  # noqa: BLE001
+                print(f"Permissions: unknown ({e})", flush=True)
+            if perms.get("accessibility") is not True or perms.get("input_monitoring") is not True:
+                print("The shortcut needs Accessibility and Input Monitoring for Samantha (System Settings > "
+                      "Privacy & Security). Until then use the menu's \"Talk now\". Samantha picks the permission "
+                      "up by itself once it's on.", flush=True)
+                threading.Thread(target=self._wait_for_permissions, daemon=True).start()
+            if v2:
+                from .assistant import run_voice as run_voice_v2
+
+                run_voice_v2(self.cfg, status=self.set_state, on_ready=self._ready, on_tasks=self._on_tasks,
+                             on_question=self._on_question, on_details=self._on_details, live=self.live,
+                             on_mode=self.set_personality)
+            else:
+                run_voice(self.cfg, status=self.set_state, on_ready=self._ready)
+            rumps.quit_application()  # "goodbye Samantha"
+        except BaseException as e:  # show the problem instead of dying silently
+            print(f"Samantha stopped: {e!r}", flush=True)
+            msg = str(e)
+            self.state = "paused"
+            self.ui(lambda: (setattr(self.state_item, "title", f"Stopped: {msg}"[:80]),
+                             rumps.notification("Samantha stopped", "", msg[:200])))
+
+    def _wait_for_permissions(self):
+        """When Accessibility is switched on, restart the key listener so the shortcut works without a relaunch."""
+        try:
+            from ApplicationServices import AXIsProcessTrusted
+        except Exception:
+            return
+        while not AXIsProcessTrusted():
+            time.sleep(3)
+        time.sleep(1)
+        if self.trigger is not None and hasattr(self.trigger, "set_hotkey"):
+            ok = self.trigger.set_hotkey(self.trigger.hotkey)
+            print(f"Accessibility allowed: shortcut listener restarted ({'ok' if ok else self.trigger.error}).",
+                  flush=True)
+            self.ui(lambda: rumps.notification("Samantha", "", "The shortcut works now."))
+
+    def _ready(self, trigger):
+        self.trigger = trigger
+
+    def _panel(self):
+        if getattr(self, "panel", None) is None:
+            from .panel import Panel
+
+            self.panel = Panel()
+        return self.panel
+
+    def _live_panel(self):
+        if getattr(self, "live_panel", None) is None:
+            from .live_panel import LivePanel
+
+            self.live_panel = LivePanel(on_open=lambda text: self._panel().info("Samantha", text) if text else None)
+        return self.live_panel
+
+    def set_personality(self, m: str, save: bool = True) -> None:
+        """Menu (or voice, via on_mode): Playful / Balanced / Serious. Saved as agent.personality."""
+        from . import soul
+
+        acfg = self.cfg.setdefault("agent", {})
+        soul.set_mode(acfg, m)
+        if save:
+            self._save_personality(m)
+        if self.soul_item is not None:
+            def tick():
+                self.soul_item.title = f"Personality: {m.title()}"
+                for it in self.soul_item.values():
+                    it.state = it.title.lower() == m
+            self.ui(tick)
+
+    def set_ui_mode(self, m: str) -> None:
+        """Menu: work in apps in the background, or bring them forward with a click marker. Saved as agent.ui_mode."""
+        from . import uiax
+
+        uiax.set_mode(m)
+        self.cfg.setdefault("agent", {})["ui_mode"] = m
+        config_mod.save_value("agent", "ui_mode", m)
+
+        def tick():
+            for it in self.ui_mode_item.values():
+                it.state = it.title.lower().startswith("in the background") == (m == "background")
+        self.ui(tick)
+
+    def _save_personality(self, m: str) -> None:
+        config_mod.save_value("agent", "personality", m)
+
+    def toggle_follow(self, item):
+        """Menu: after she replies, listen on by herself (Esc stops), or only on "Hey Samantha"/the shortcut."""
+
+        on = not item.state
+        item.state = on
+        self.cfg["trigger"]["follow_up"] = "always" if on else "off"  # the voice loop reads this each time
+        config_mod.save_value("trigger", "follow_up", "always" if on else "off")
+
+    def set_sensitivity(self, setting) -> None:
+        """Menu slider (1-5) or Auto. Used right away, saved as stt.sensitivity in config.yaml."""
+        from . import sensitivity
+
+        sensitivity.SENS.set(sensitivity.SENS.step if setting == "manual" else setting)
+        self.mic_auto_item.state = sensitivity.SENS.auto
+        self.mic_menu.refresh()
+        try:
+            config_mod.save_value("stt", "sensitivity", "auto" if str(sensitivity.SENS.setting) == "auto" else int(sensitivity.SENS.setting))
+        except Exception as e:  # noqa: BLE001
+            print(f"[menu] couldn't save the sensitivity: {e}", flush=True)
+        self.cfg["stt"]["sensitivity"] = sensitivity.SENS.setting
+        print(f"[stt] mic sensitivity: {sensitivity.SENS.profile().label}", flush=True)
+
+    def _meter(self, on: bool) -> None:
+        """The menu opened: make sure the meter has sound to show (the mic only, while the menu is open)."""
+        from . import sensitivity
+
+        if not on:
+            s, self._meter_stream = self._meter_stream, None
+            if s is not None:
+                s.stop()
+                s.close()
+            return
+        vw = self._voice_wake()
+        if vw is not None and getattr(vw, "_stream", None) is not None or self._meter_stream is not None:
+            return  # "Hey Samantha" is listening already and feeds the meter
+        cb = lambda d, n, t, st: sensitivity.SENS.observe(d[:, 0])  # noqa: E731
+        if sensitivity.METER_SOURCE is not None:
+            s = sensitivity.METER_SOURCE(cb)
+        else:
+            import sounddevice as sd
+
+            s = sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=512, callback=cb,
+                               device=self.cfg["stt"].get("input_device"))
+        s.start()
+        self._meter_stream = s
+
+    def _voice_wake(self):
+        return getattr(self.trigger, "voice_wake", None) if self.trigger is not None else None
+
+    def toggle_voice_wake(self, item):
+        """Menu: "Hey Samantha" on/off (saved in config.yaml). Off closes the mic; the shortcut keeps working."""
+
+        on = not item.state
+        vw = self._voice_wake()
+        if vw is None and on:
+            rumps.notification("Samantha", "", "\u201cHey Samantha\u201d needs the shortcut mode and its model.")
+            return
+        item.state = on
+        if vw is not None:
+            vw.set_enabled(on)
+        self.wake_pause_item.title = "Pause listening for 1 hour"
+        config_mod.save_value("trigger", "voice_wake", "true" if on else "false")
+        self.cfg["trigger"]["voice_wake"] = on
+
+    def pause_voice_wake(self, item):
+        """Menu: close the mic for an hour (or resume now)."""
+        vw = self._voice_wake()
+        if vw is None or not vw.enabled:
+            return
+        if vw.active:
+            vw.pause(3600)
+            until = time.strftime("%H:%M", time.localtime(time.time() + 3600))
+            item.title = f"Resume listening (paused until {until})"
+            threading.Timer(3600, lambda: self.ui(lambda: setattr(item, "title", "Pause listening for 1 hour"))).start()
+        else:
+            vw.pause(0)
+            item.title = "Pause listening for 1 hour"
+
+    def toggle_live(self, item):
+        """Menu: the live window on/off (saved in config.yaml)."""
+
+        on = not item.state
+        item.state = on
+        self.live.enabled = on
+        if not on and getattr(self, "live_panel", None) is not None:
+            self.live_panel.show(type(self.live.state)())
+        config_mod.save_value("ui", "live_window", "true" if on else "false")
+        self.cfg.setdefault("ui", {})["live_window"] = on
+
+    def _on_question(self, q):
+        """From the voice thread: show (or hide, q=None) the details of a yes/no question with buttons."""
+        if q is None:
+            self.ui(lambda: self._panel().hide())
+            return
+        from .conversation import Conversation
+
+        def answer(yes: bool):
+            if not q.done.is_set():
+                Conversation.resolve(q, "yes" if yes else "")
+                print(f"You (button): {'Yes' if yes else 'No'}", flush=True)
+        sentences = [x for x in re.split(r"(?<=[.!?])\s+", q.explain or "") if x and not re.search(
+            r"Say yes or no|in the (Samantha|Samantha) window|details are", x)]
+        sentence = " ".join(sentences[:2]) if (q.explain or "") != q.text else ""
+        self.ui(lambda: self._panel().ask(q.text, q.details, answer, sentence=sentence))
+
+    def _on_details(self, title: str, text: str):
+        self.ui(lambda: self._panel().info(title, text))
+
+    def set_state(self, state: str):
+        if state == "ready" and getattr(self.trigger, "paused", False):
+            state = "paused"
+        self.state = state
+        label = LABELS.get(state, state)
+        self.ui(lambda: setattr(self.state_item, "title", label))
+
+    def talk(self, _):
+        if self.trigger is not None and hasattr(self.trigger, "fire"):
+            self.trigger.fire()
+
+    def toggle_pause(self, item):
+        if self.trigger is None or not hasattr(self.trigger, "paused"):
+            return
+        self.trigger.paused = not self.trigger.paused
+        item.state = self.trigger.paused
+        self.set_state("ready")
+
+    def toggle_login(self, item):
+        if not os.path.exists(APP_PATH):
+            rumps.alert("Samantha.app not found", f"Run scripts/build_app.sh first ({APP_PATH}).")
+            return
+        set_login_item(not item.state)
+        item.state = login_item_enabled()
+
+    def _spotify_status(self):
+        from . import spotify
+
+        try:
+            spotify.client()
+            title = "Spotify connected ✓ (reconnect…)"
+        except Exception:
+            title = "Connect Spotify…"
+        self.ui(lambda: setattr(self.spotify_item, "title", title))
+
+    def connect_spotify(self, _):
+        """Run the one-time Spotify login (opens the browser) without a terminal."""
+        def run():
+            self.ui(lambda: setattr(self.spotify_item, "title", "Connecting Spotify… (finish in the browser)"))
+            proc = subprocess.run([sys.executable, "-m", "samantha.spotify_auth"], cwd=str(config_mod.ROOT),
+                                  capture_output=True, text=True)
+            print(proc.stdout + proc.stderr, flush=True)
+            ok = proc.returncode == 0
+            note = "Connected to Samantha." if ok else (proc.stdout.strip().splitlines() or ["Login failed."])[-1][:200]
+            self.ui(lambda: rumps.notification("Spotify", "", note))
+            self._spotify_status()
+        threading.Thread(target=run, daemon=True).start()
+
+    def _garmin_status(self):
+        from . import garmin
+
+        title = "Garmin connected ✓ (reconnect…)" if garmin.connected() else "Connect Garmin…"
+        self.ui(lambda: setattr(self.garmin_item, "title", title))
+
+    def connect_imap_mail(self, _):
+        """The IMAP mail account: a native form (own process) takes the login, tests it, keeps it in the Keychain."""
+        def run():
+            from . import imap_mail
+
+            label = imap_mail.label()
+            self.ui(lambda: setattr(self.imap_mail_item, "title", f"Connecting {label}… (finish in the window)"))
+            proc = subprocess.run([sys.executable, "-m", "samantha.imap_mail_login"], cwd=str(config_mod.ROOT),
+                                  capture_output=True, text=True)
+            line = (proc.stdout.strip().splitlines() or ["CANCEL"])[-1]
+            print(f"[mail] {line[:200]}", flush=True)
+            self._imap_mail_status()
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _imap_mail_status(self):
+        from . import imap_mail
+
+        s = imap_mail.load()
+        label = imap_mail.label()
+        title = f"{label}: {s.get('email') or s.get('username')} ✓ (reconnect…)" if s else f"Connect {label}…"
+        self.ui(lambda: setattr(self.imap_mail_item, "title", title))
+
+    def connect_garmin(self, _):
+        """The sign-in window runs as its own small process; only the tokens come back (via the Keychain)."""
+        def run():
+            from . import garmin
+
+            self.ui(lambda: setattr(self.garmin_item, "title", "Connecting Garmin… (finish in the window)"))
+            proc = subprocess.run([sys.executable, "-m", "samantha.garmin_login"], cwd=str(config_mod.ROOT),
+                                  capture_output=True, text=True)
+            print(f"[garmin] {(proc.stdout.strip().splitlines() or ['closed'])[-1]}", flush=True)
+            garmin.reset()
+            if proc.returncode == 0:
+                self.ui(lambda: rumps.notification("Garmin", "", "Connected to Samantha."))
+            self._garmin_status()
+        threading.Thread(target=run, daemon=True).start()
+
+    @rumps.clicked("Set up permissions…")
+    def setup_permissions(self, _):
+        threading.Thread(target=self._setup_permissions, daemon=True).start()
+
+    def _setup_permissions(self):
+        """Ask for each missing permission in turn, then reopen Samantha so all of them take effect."""
+        from . import permissions
+
+        if getattr(self, "_perm_running", False):
+            return
+        self._perm_running = True
+        try:
+            before = permissions.status()
+            print(f"Permissions before setup: {before}", flush=True)
+            after = permissions.run_setup(
+                notify=lambda t, m: self.ui(lambda: rumps.notification("Samantha", t, m)))
+            if after != before:
+                print("Permissions changed: reopening Samantha.", flush=True)
+                subprocess.Popen(["/bin/sh", "-c", f'sleep 3; open "{APP_PATH}"'], start_new_session=True)
+                self.ui(rumps.quit_application)
+        finally:
+            self._perm_running = False
+
+    @rumps.clicked("Open transcript")
+    def open_transcript(self, _):
+        path = config_mod.logs_dir(self.cfg) / "transcript.log"
+        path.touch(exist_ok=True)
+        subprocess.run(["open", "-a", "Console", str(path)])
+
+    @rumps.clicked("Learned rules…")
+    def open_learned(self, _):
+        from . import routing
+
+        if not routing.LEARNED.exists():
+            routing.LEARNED.write_text("# What Samantha learned from your corrections\n\n")
+        subprocess.run(["open", "-e", str(routing.LEARNED), str(routing.ROUTING)])
+
+    @rumps.clicked("Refresh vocabulary now")
+    def refresh_vocabulary(self, _):
+        """Re-read names from Contacts, Slack, apps, tools and playlists (in the background)."""
+        def run():
+            from . import vocab_auto
+
+            counts = vocab_auto.refresh(log=lambda m: print(m, flush=True))
+            note = ", ".join(f"{n} {k}" for k, n in counts.items() if n)
+            self.ui(lambda: rumps.notification("Vocabulary", "", f"Updated: {note}."))
+        threading.Thread(target=run, daemon=True).start()
+
+    @rumps.clicked("Edit vocabulary…")
+    def edit_vocabulary(self, _):
+        from . import vocabulary
+
+        subprocess.run(["open", "-e", str(vocabulary.PATH)])
+
+    @rumps.clicked("Open log")
+    def open_log(self, _):
+        subprocess.run(["open", "-a", "Console", str(config_mod.logs_dir(self.cfg) / "samantha.log")])
+
+    @rumps.clicked("Quit Samantha")
+    def quit(self, _):
+        rumps.quit_application()
+
+
+def main() -> None:
+    from .main import clean_inherited_env
+
+    clean_inherited_env()
+    try:
+        sys.stdout.reconfigure(line_buffering=True)  # the log keeps the order things happened in
+        sys.stderr.reconfigure(line_buffering=True)
+    except Exception:
+        pass
+    lock = single_instance(config_mod.logs_dir() / "samantha.lock")
+    if lock is None:
+        print("Samantha is already running.", flush=True)
+        rumps.notification("Samantha", "", "Samantha is already running (see the bars in the menu bar).")
+        sys.exit(0)
+    from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+
+    NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # no Dock icon
+    SamanthaApp().run()
+
+
+if __name__ == "__main__":
+    main()

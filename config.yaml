@@ -1,0 +1,125 @@
+# Samantha settings. Every value here has a default in samantha/config.py.
+
+brain: claude                     # claude = v2 (Claude Code guard + background workers); local = v1 (Ollama Nemotron)
+
+agent:                            # v2: everything you say goes to a Claude Code "guard" on your Claude plan
+  soul: true                      # Samantha's personality (agent/soul.md); turn off with false
+  personality: balanced           # playful | balanced | serious (menu, or say "be serious" / "have fun" / "normal")
+  guard_model: claude-sonnet-5-5  # the one you talk to: fast; hands long jobs to workers
+  worker_model: claude-sonnet-5-5         # background tasks (research, documents, decks, lookups)
+  worker_coding_model: claude-opus-5-5    # tasks the guard marks as coding (changing code in a repo)
+  ui_model: haiku                 # "mac-hands": clicking through an app on a fast model (Claude Code's alias; "" = off)
+  prewarm: true                   # on the wake word: reconnect Claude Code if needed and read the front window ahead
+  ui_mode: background             # background: apps stay behind while she works; watch: they come forward with a click marker
+  task_budget_usd: 1.0            # a task that passes this (plan usage, API-equivalent $) asks before going on; doubles each yes
+  task_keep_alive_s: 600          # a finished task stays connected this long, so follow-ups are cheap
+  max_tasks: 3                    # background tasks at once
+  task_update_s: 60               # at most one spoken progress update per task this often
+  task_timeout_s: 1800            # give up on a task after 30 min
+  worker_max_turns: 150
+  guard_max_turns: 30
+  timeout_s: 120                  # the guard's own answer
+  guard_idle_reset_s: 1800        # start a fresh guard conversation after 30 min of quiet (memory.md carries over)
+  write_roots: [~/.superset/worktrees, ~/.paradev/worktrees, /tmp]   # workers edit files here without asking
+  mcp_exclude: [mcp-unity, pencil, langsmith, claude_ai_Spotify]                 # MCP servers Samantha never loads
+  worker_mcp: agent/worker-mcp.json   # extra free MCP servers for background tasks only (browser, files, Apple apps...)
+  # Tools from those servers a task may use without asking (everything else, e.g. writing files or
+  # notes, reminders, events) is asked once per task (a yes covers the rest of it). The browser is headless, private, signed out.
+  worker_auto:
+    - '^mcp__playwright__browser_(navigate|navigate_back|snapshot|take_screenshot|click|type|press_key|fill_form|find|wait_for|tabs|hover|select_option|resize|close|console_messages|network_requests?|handle_dialog|evaluate)$'   # evaluate: reads the page in the private, signed-out browser
+    - '^mcp__files__(read_|list_|directory_tree|search_files|get_file_info)'
+    - '^mcp__(fetch|time|weather|context7|youtube)__'
+    - '^mcp__apple_(notes|reminders|calendar|contacts|mail|messages)__apple_\w+_(diagnostics|list_|search_|get_|count_|find_|query|resolve_)'
+  guard_settings: [project]       # the guard loads only Samantha's own settings (no global hooks/plugins): faster, cheaper
+  guard_exclude: [paper, claude_ai_Claude_Docs, claude_ai_ElevenLabs, claude_ai_Sentry, claude_ai_Figma, claude_ai_PostHog, claude_ai_Meta_Ads, claude_ai_Google_Drive]   # the guard hands those jobs to workers
+  read_only_patterns: null        # regexes for MCP tool names that run without asking (default: get/list/search/read...)
+  notifications: true             # macOS notification when a task finishes
+  ack_sound: /System/Library/Sounds/Tink.aiff   # quiet tick when Samantha heard a command ("" = none)
+  ack_volume: 0.25
+  greeting: false                 # say "Samantha online" at start
+  context:
+    enabled: true                 # send a small Mac snapshot (time, app, page, clipboard, music) with each request
+    browser_url: true
+    clipboard: true
+    music: true
+
+llm:                              # v1 only (brain: local)
+  model: nemotron-3-nano:4b       # ollama pull nemotron-3-nano:4b
+  host: http://localhost:11434
+  temperature: 0.6                # NVIDIA's recommendation for tool calling
+  think: false                    # reasoning adds a pause before every reply
+  keep_alive: -1                  # keep the model in RAM between commands
+  max_tool_rounds: 3              # tool calls allowed per command
+  history_turns: 6                # past exchanges kept as context
+  direct_tool_replies: true       # speak tool results directly (one model call instead of two)
+  keep_warm_s: 0                  # when idle this long, re-cache the prompt so the next command stays fast (0 = off)
+
+stt:
+  model: mlx-community/parakeet-tdt-0.6b-v2   # English-only; v3 (multilingual) measured slightly worse in English (2026-12-13)
+  vad_threshold: 0.5              # Silero speech probability
+  sensitivity: 2                  # mic sensitivity 1-5 or auto (menu slider): 2 = normal, 5 = close voice only
+  silence_ms: 700                 # stop recording after this much silence
+  voice_silence_ms: 1000          # hands-free turns (Hey Samantha, listening on): pause that ends it
+  voice_grace_s: 5                # hands-free: wait this long for you to start talking
+  voice_min_speech_ms: 250        # hands-free: speech this long before it counts (not a breath or "...tha")
+  max_seconds: 15                 # hard cap on one command
+  no_speech_timeout_s: 5          # give up if nothing is said
+  input_device: null              # null = default mic; run `python -m samantha --list-devices`
+  capture: auto                   # auto | aec | mic. aec: remove what the Mac plays (YouTube, music) from the mic
+  echo_delay_ms: 0                # extra delay hint for the echo canceller (0 = let it find the delay)
+  echo_canceller: webrtc          # webrtc (AEC3, ~20 dB on this Mac) | linear (only ~5 dB on the real Mac: don't)
+  duck_while_listening: false     # also turn the Mac's volume down while you talk (any app), back up after
+  duck_level: 0.3                 # fraction of the volume while ducked
+
+tts:
+  engine: mlx                     # kokoro | mlx (any mlx-audio model) | say (macOS built-in voice)
+  model: mlx-community/chatterbox-turbo-8bit   # your pick (2026-12-12). Kokoro: engine kokoro, model mlx-community/Kokoro-82M-bf16
+  voice: null                     # Chatterbox's built-in voice (the one in the sample)
+  clause_split_words: 4           # mlx voices: speak long sentences clause by clause so the first sound comes sooner (0 = off)
+  # kokoro only:
+  lang_code: b
+  speed: 1.1
+
+trigger:
+  mode: push                      # push = keyboard shortcut (mic closed otherwise) | always = say "Samantha" | hotkey | wakeword | enter
+  shortcut: <cmd_r>               # push mode key. Also <alt_r>, <ctrl_r>, <ctrl>+<alt>+<space>
+  press: toggle                   # toggle = tap to start, tap again to stop (pause as long as you like) | auto = stop when you go quiet
+  max_listen_s: 180               # a toggle recording stops by itself after this long
+  voice_wake: true                # push mode: say "Hey Samantha" to start a turn (tiny always-on detector; menu bar switch)
+  voice_wake_threshold: 0.5       # detector score that counts as "Hey Samantha" (higher = fewer false starts)
+  voice_wake_check: true          # confirm her name with the speech model before the chime
+  answer_wait_s: 90               # yes/no questions: how long Samantha waits for you to tap and answer
+  voice_answer_s: 15              # after a question, the mic opens this long for a spoken yes/no (0 = shortcut only)
+  require_name: true              # always mode: only answer when you say the name ("Samantha, open Safari")
+  names: [samantha, samanta, jarvis]   # spellings the speech model may produce for her name
+  wake_model: true                # also listen with openWakeWord's "hey jarvis" model (catches a misheard name)
+  wake_threshold: 0.2             # wake score that alone means "this is for Samantha"
+  wake_weak_threshold: 0.1        # lower score: enough when the first word sounds like "Jarvis" ("Davis")
+  follow_up_s: 8                  # after she replies, listen this long for you to go on, no name or shortcut needed
+  follow_up: always               # keep listening after she replies: always | question | off (menu toggle; Esc stops)
+  interrupt_wake_level: 0.6        # saying "hey Jarvis" this clearly while it talks cuts it off (needs echo cancelling)
+  show_ignored: false             # print background speech that wasn't for Samantha (debugging)
+  hotkey: <alt_r>                 # pynput key. Tap it, then speak.
+  wakeword_model: hey_jarvis      # openWakeWord built-in model
+  wakeword_threshold: 0.5
+
+tools:
+  enabled: null                   # null = all tools. Or a list of tool names.
+
+claude:                           # Claude Code bridge: Slack, Gmail, Calendar, any song, Claude Code sessions...
+  enabled: true                   # false = local tools only
+  model: claude-sonnet-5-5        # fast enough for voice; claude-opus-5-5 is smarter but slower and pricier
+  max_turns: 25                   # tool steps per request
+  max_budget_usd: 0.5             # stop a request that would cost more than this
+  timeout_s: 300                  # give up after this long
+  workspace: null                 # null = ~/samantha/agent-workspace (Claude's working folder)
+  read_only_patterns: null        # regexes for MCP tool names that run without asking (default: get/list/search/read...)
+
+spotify:                          # Spotify Web API: play any song/artist/playlist, queue, like, shuffle
+  client_id: ""                                              # from developer.spotify.com/dashboard, then run: python -m samantha.spotify_auth
+
+search_url: https://duckduckgo.com/?q={q}
+log_dir: logs
+
+ui:
+  live_window: true                # the window at the bottom that shows your words and her reply

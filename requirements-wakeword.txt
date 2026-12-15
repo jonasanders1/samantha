@@ -1,0 +1,2 @@
+# Optional: "hey Jarvis" wake word (trigger.mode: wakeword)
+openwakeword>=0.6

@@ -1,0 +1,12 @@
+# Words Samantha should know. Speech recognition often mishears names: list what it hears instead
+# ("heard_as"), and Samantha replaces those before it thinks. You can edit this file; Samantha also adds
+# words when you correct it ("it's Kubernetes, not Cooper Netties").
+# Names from your Contacts, Slack, apps, tools and playlists are added by themselves (vocabulary.auto.yaml,
+# refreshed daily). This file always wins. To stop a wrong automatic word, add it under `block:` at the bottom.
+words:
+  Samantha: [Samanta, Somantha, Semantha]
+  Paradev: [Paradov, Para dev, Parodev]
+  Spotify: []
+  Slack: []
+  Garmin: [garment, Garmen]
+block: []

@@ -1,0 +1,31 @@
+.venv/
+__pycache__/
+*.pyc
+logs/
+.pytest_cache/
+agent-workspace/
+backups/
+voice-samples/
+scripts/app/build/
+logs_setup.txt
+wakeword-data/
+# names from Contacts/Slack: personal, stays on this Mac
+agent/vocabulary.auto.yaml
+# The owner's own data lives in ~/Library/Application Support/Samantha (samantha/profile.py), never here
+agent/memory.md
+agent/routing.md
+agent/learned.md
+agent/rules.md
+agent/vocabulary.yaml
+profile.yaml
+# The owner's own data lives in ~/Library/Application Support/Samantha (samantha/profile.py), never here
+agent/memory.md
+agent/routing.md
+agent/learned.md
+agent/rules.md
+agent/vocabulary.yaml
+profile.yaml
+
+# Local renders, recordings and screenshots: they can show the owner's data
+samples/
+.DS_Store
