@@ -133,7 +133,10 @@ Rules (also in CLAUDE.md and the skills):
   host with a read-back, so just call it when the user wants it sent. Don't say "sending" before
   that: say "It's ready." and press Send; say it was sent only after the press succeeded. Never type passwords; if a login is needed,
   ask the user. Web apps work the same way in Chrome or Safari: ui_open("Google Chrome", window="mail.google.com")
-  brings that tab forward first. Steps you know: ui_do yourself. Work in an app that needs looking around
+  brings that tab forward first. To show a page in the user's Chrome use open_url (with the area's profile when it
+  needs an account): it switches to a tab that already has the page, or adds a tab to an open window of that
+  profile, and only opens a new window when no window of that profile is open. Never start Chrome yourself with
+  `open -na` or --new-window. Steps you know: ui_do yourself. Work in an app that needs looking around
   as it goes (a form, a settings page, several screens): the Agent tool with subagent_type "mac-hands" (a fast
   model with only the ui_ tools) and complete instructions (app, what to fill in, the exact texts, when to
   stop); say a few words first, then sum up its result in a sentence. Long jobs that aren't clicking: start_task.

@@ -150,8 +150,134 @@ def profile_dir(profile: str) -> tuple[str | None, str]:
     return None, email or want
 
 
+# --- Reusing what is already open --------------------------------------------------------------------------------
+# Opening a page used to always go through `open -na Google Chrome --args --profile-...`: a page already open got a
+# second tab, and a request for a profile without a window got a new window even for neutral sites. Now an open tab
+# with the page is brought forward, a window of the right profile gets a new tab, and a new window is only made
+# when no window of that profile (account) is open.
+
+_SEP = "\u241e"  # one record per tab: window id, tab index, URL
+
+
+def chrome_tabs() -> list[tuple[str, int, str]]:
+    """[(window id, tab index from 1, URL)] of every open Chrome tab; [] if Chrome isn't running."""
+    script = f'''if application "Google Chrome" is not running then return ""
+tell application "Google Chrome"
+  set out to ""
+  repeat with w in windows
+    if mode of w is "normal" then
+      set i to 0
+      repeat with t in tabs of w
+        set i to i + 1
+        set out to out & (id of w) & "{_SEP}" & i & "{_SEP}" & (URL of t) & linefeed
+      end repeat
+    end if
+  end repeat
+  return out
+end tell'''
+    try:
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=10)
+        text = r.stdout or ""
+    except Exception:
+        return []
+    out = []
+    for line in text.splitlines():
+        parts = line.split(_SEP)
+        if len(parts) == 3 and parts[1].isdigit():
+            out.append((parts[0], int(parts[1]), parts[2]))
+    return out
+
+
+def _session_text(folder: str) -> str:
+    """The URLs in a profile's newest session file (Chrome keeps it up to date while the profile is open)."""
+    d = CHROME.parent / folder / "Sessions"
+    try:
+        newest = max(d.glob("Session_*"), key=lambda f: f.stat().st_mtime)
+        return newest.read_bytes().decode("latin-1")
+    except (OSError, ValueError):
+        return ""
+
+
+def window_profiles(tabs: list[tuple[str, int, str]], folders: list[str] | None = None) -> dict[str, str]:
+    """{window id: profile folder}: the profile whose session file holds the most of that window's tab URLs.
+    Chrome's scripting doesn't tell which profile a window is in; this does, without touching the windows."""
+    folders = folders if folders is not None else [p["dir"] for p in chrome_profiles()]
+    texts = {f: _session_text(f) for f in folders}
+    by_win: dict[str, list[str]] = {}
+    for wid, _, url in tabs:
+        by_win.setdefault(wid, []).append(url)
+    out = {}
+    for wid, urls in by_win.items():
+        urls = [u for u in urls if u.startswith("http")]
+        scores = {f: sum(u in t for u in urls) for f, t in texts.items() if t}
+        best = max(scores.values(), default=0)
+        winners = [f for f, n in scores.items() if n == best]
+        if best and len(winners) == 1:
+            out[wid] = winners[0]
+    return out
+
+
+def _norm(url: str) -> str:
+    u = re.sub(r"^https?://(www\.)?", "", url.strip().lower())
+    return u.rstrip("/")
+
+
+def same_page(want: str, have: str) -> bool:
+    """The tab shows the page asked for: the same address (ignoring http/https, www, a trailing slash), or for a
+    bare site ("linear.app", "mail.google.com") any page of that site."""
+    w, h = _norm(want), _norm(have)
+    if w == h:
+        return True
+    host, _, path = w.partition("/")
+    return not path and h.split("/", 1)[0].split("?", 1)[0] == host
+
+
+def _chrome_script(lines: str) -> bool:
+    try:
+        r = subprocess.run(["osascript", "-e", f'tell application "Google Chrome"\n{lines}\nend tell'],
+                           capture_output=True, text=True, timeout=10)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _front(window_id: str) -> str:
+    """Raise that window; bring Chrome forward too unless Samantha is working in the background."""
+    try:
+        from .uiax import background
+
+        bg = background()
+    except Exception:
+        bg = False
+    return f"set index of window id {window_id} to 1" + ("" if bg else "\nactivate")
+
+
+def reuse_chrome(url: str, folder: str | None) -> str | None:
+    """Show url in Chrome without a new window when possible. folder: the profile it must be in (None = any).
+    Returns what was done, or None when there's no fitting window (the caller opens one)."""
+    tabs = chrome_tabs()
+    if not tabs:
+        return None
+    owner = window_profiles(tabs) if folder else {}
+    fits = (lambda wid: owner.get(wid) == folder) if folder else (lambda wid: True)
+    for wid, i, have in tabs:
+        if fits(wid) and same_page(url, have):
+            if _chrome_script(f"set active tab index of window id {wid} to {i}\n{_front(wid)}"):
+                return "It was already open, so I switched to that tab."
+    wins = [wid for wid, _, _ in tabs if fits(wid)]
+    if wins:
+        u = url.replace("\\", "\\\\").replace('"', '\\"')
+        if _chrome_script(f'tell window id {wins[0]} to make new tab with properties {{URL:"{u}"}}\n{_front(wins[0])}'):
+            return "Opened it in a new tab of your open Chrome window."
+    return None
+
+
 def open_in_chrome(url: str, profile: str) -> str:
     folder, who = profile_dir(profile)
+    if folder:
+        done = reuse_chrome(url, folder)
+        if done:
+            return f"{done} ({who})"
     if not folder and "@" in who:
         # macOS may not let Samantha read Chrome's profile list; Chrome can pick the profile by its account itself
         subprocess.run(["open", "-na", "Google Chrome", "--args", f"--profile-email={who}", url], check=False)
@@ -160,8 +286,9 @@ def open_in_chrome(url: str, profile: str) -> str:
         subprocess.run(["open", "-a", "Google Chrome", url], check=False)
         return (f"Opened it in Chrome, but I couldn't find the {who or profile} profile, so it may be the wrong one. "
                 "Tell me which profile is right and I'll remember it.")
+    # No window of this profile is open: this is the one case that needs a new window.
     subprocess.run(["open", "-na", "Google Chrome", "--args", f"--profile-directory={folder}", url], check=False)
-    return f"Opened it in Chrome as {who}."
+    return f"Opened it in Chrome as {who}, in a new window (no {who} window was open)."
 
 
 # --- Accounts: which work area ("project") each tool server is signed in to --------------------------------------

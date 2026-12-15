@@ -124,6 +124,17 @@ def normalize_url(url: str) -> str:
     return url
 
 
+def _default_is_chrome() -> bool:
+    """Plain links open in the default browser; only reuse Chrome's tabs when that is Chrome."""
+    try:
+        from AppKit import NSURL, NSWorkspace
+
+        app = NSWorkspace.sharedWorkspace().URLForApplicationToOpenURL_(NSURL.URLWithString_("https://example.com"))
+        return bool(app) and "chrome" in str(app.path()).lower()
+    except Exception:
+        return False
+
+
 @tool(
     "Open a website. Example: 'open youtube.com'. profile picks the Chrome profile from <routing>'s Chrome "
     "profiles: a work area's name for its work tools, or personal (Instagram, Facebook, private). Leave it out "
@@ -134,10 +145,15 @@ def normalize_url(url: str) -> str:
 )
 def open_url(url: str, profile: str = "") -> str:
     url = normalize_url(url)
-    if profile:
+    if profile and not macos.DRY_RUN:
         from .. import routing
 
         return routing.open_in_chrome(url, profile)
+    from .. import routing
+
+    done = None if macos.DRY_RUN or not _default_is_chrome() else routing.reuse_chrome(url, None)
+    if done:
+        return done
     macos.run(["open", url])
     return f"Opened {urlparse(url).netloc}."
 
