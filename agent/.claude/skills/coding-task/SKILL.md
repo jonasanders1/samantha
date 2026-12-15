@@ -28,10 +28,13 @@ Coding always happens in a NEW Paradev worktree, never in the repo's main checko
      "<Task name>" --branch samantha/<what> --json`, read the workspace path from the JSON, and work ONLY
      inside that path. Work on the VM is always handed to a Paradev agent there.
 4. Run the project's tests before saying it's done. Commit on the branch. Push / open a PR only if the user
-   asked for it.
+   asked for it, or the user's rules say how that repo ships (e.g. "push fixes straight to main": then push
+   the worktree's commits to main, with no PR and no other branch). A PR always targets the repo's default
+   branch, never whatever branch the main checkout happens to be on.
 5. Final spoken summary: what changed, test result, branch name.
 
-Never edit files in the project's main checkout path, never switch its branch, never push to main.
+Never edit files in the project's main checkout path, never switch its branch, never push to main unless the
+user's rules say that repo ships straight to main.
 
 ## Cleaning up when it's live
 When a task's pull request is merged and the change is live, archive its worktree with
