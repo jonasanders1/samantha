@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any, Callable
 
@@ -142,8 +143,6 @@ def context_tools(snapshot: Callable[[], str]) -> list:
     @tool("tidy_learning", "Tidy what Samantha learned: merge overlapping lessons and put away stale ones "
           "('tidy up what you've learned'). Takes up to a minute.", {"type": "object", "properties": {}})
     async def tidy_learning(args):
-        import asyncio
-
         from . import lessons
 
         return _text(await asyncio.get_running_loop().run_in_executor(None, lessons.tidy))
