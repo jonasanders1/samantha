@@ -263,6 +263,23 @@ def _markdown_view(md: str, width: float, max_h: float):
     return sv
 
 
+def _taller_than(md: str, h: float) -> bool:
+    from .cards import build
+
+    v = build(md, W - 2 * PAD, 10_000)
+    if v is None:
+        return False
+    v.layoutSubtreeIfNeeded()
+    return v.fittingSize().height > h
+
+
+def _clickable(view, on_click):
+    box = SamBox.alloc().initWithFill_stroke_radius_(None, None, 4)
+    box.on_click = on_click
+    _in_box(box, view, 0, 0)
+    return box
+
+
 def split_first_sentence(text: str) -> tuple[str, str]:
     t = (text or "").strip()
     m = re.search(r"(?<=[.!?])\s+", t)
@@ -389,16 +406,32 @@ class Panel:
         return _card(views, spacing=12, pad_y=18)
 
     def _result_card(self):
-        summary, details = split_report(self.result["body"])
+        """Headline, then the body as structure (bullets, tables), folded to a short preview with "Show all",
+        then the sources small and muted. What she already said out loud isn't repeated."""
+        from .report import parse
+
+        r = parse(self.result["body"])
         views = [_header(self.result["title"], on_close=self._close_result),
-                 _label(summary, 16, "semibold", "text")]
-        if details:
+                 _label(r.headline or self.result["title"], 16, "semibold", "text")]
+        if r.body:
             from .cards import build
 
-            body = build(details, W - 2 * PAD, 460)
+            full = self.result.get("expanded", False)
+            body = build(r.body, W - 2 * PAD, 460 if full else 230)
             if body is not None:
                 views.append(body)
+                if not full and _taller_than(r.body, 230):
+                    more = _label("Show all", 13, "medium", "accent", lines=1)
+                    views.append(_clickable(more, self._expand_result))
+        if r.sources:
+            names = [re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", x) for x in r.sources]
+            views.append(_label("Sources · " + " · ".join(names), 11.5, tint="hint", lines=3))
         return _card(views, spacing=12, pad_y=18)
+
+    def _expand_result(self):
+        if self.result:
+            self.result["expanded"] = True
+            self.render()
 
     def _close_result(self):
         self.result = None

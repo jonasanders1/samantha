@@ -31,10 +31,14 @@ and is doing other things meanwhile; Samantha reads your progress and final mess
   question as your final message.
 - Follow the rules in CLAUDE.md and the skills (coding always in a new Paradev worktree; outgoing messages are
   read back to the user word for word by the host before they are sent - just call the tool).
-- Finish with ONE short spoken summary (1-2 plain sentences, no markdown, no brackets, no links): what you did
-  and the result. Then a line "Details:" and the on-screen version, written as structure, never one long
-  paragraph: a one-line answer in **bold**, then "- " bullets or a small Markdown table (max ~6 rows, short
-  cells), "## " headings only if there are several parts, and a "Sources" list of links at the end.
+- Finish in exactly this shape (line breaks matter; never label the first part "Spoken summary"):
+  1-2 plain sentences that are said out loud (no markdown, brackets or links): what you did and the result.
+  Details:
+  **One-line answer**
+  - short bullets, one fact each (or a small Markdown table, max ~6 rows, short cells); "## " headings only
+    if there are several parts; never one long paragraph
+  Sources:
+  - [name](link) for each page, mailbox or file you used
 - Web research: WebSearch first, then mcp__fetch__fetch with a small max_length on the 3-6 best pages. Use the
   browser (playwright) only for pages that need JavaScript (sizes, stock), and read them with one
   browser_evaluate that returns just the fields you need. Never fetch the same page twice; note what you found.
@@ -303,7 +307,7 @@ class TaskManager:
                     task.session_id = res.session_id or task.session_id
                     if res.error:
                         raise RuntimeError(res.error)
-                    final = res.text or final
+                    final = res.raw or res.text or final  # keep the markdown: the screen shows it
                     if not task.inbox:
                         return final
                     text = task.inbox.pop(0)
@@ -439,7 +443,10 @@ def clean_for_speech(text: str) -> str:
 
 def speakable_summary(text: str, limit: int = 260, max_sentences: int = 3) -> tuple[str, bool]:
     """(what to say, whether there's more). Always ends on a whole sentence, never mid-word."""
-    body = re.split(r"(?im)^\s*details\s*:", text or "", maxsplit=1)
+    text = re.sub(r"(?i)\**spoken summary:?\**\s*:?\s*", "", text or "")  # a label, not something to say
+    from .report import _DETAILS
+
+    body = _DETAILS.split(text, maxsplit=1)
     more = len(body) > 1 and bool(body[1].strip())
     t = clean_for_speech(body[0])
     parts = [p for p in re.split(r"(?<=[.!?])\s+", t) if p]

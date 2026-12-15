@@ -598,6 +598,7 @@ class SentenceSplitter:
 @dataclass
 class TurnResult:
     text: str = ""
+    raw: str = ""                     # the final message as written (markdown and line breaks kept, for screens)
     sentences: list[str] = field(default_factory=list)
     tools: list[str] = field(default_factory=list)
     cost_usd: float | None = None
@@ -698,7 +699,8 @@ async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | N
                 if not res.sentences:
                     await emit(split.feed(msg.result + "\n\n") + split.flush())
     await emit(split.flush())
-    res.text = spoken(texts[-1] if texts else "", limit=2000)
+    res.raw = (texts[-1] if texts else "").strip()
+    res.text = spoken(res.raw, limit=2000)
     res.seconds = time.perf_counter() - t0
     return res
 
