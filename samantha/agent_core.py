@@ -27,7 +27,7 @@ SAMANTHA_AUTO = {
     "open_app", "open_url", "search_web", "set_volume", "toggle_dark_mode", "create_note", "spotify_control",
     "spotify_play_uri", "open_note", "open_file", "run_shortcut", "get_time_or_date", "get_battery", "set_timer", "cancel_timer", "list_claude_sessions",
     "start_task", "rename_task", "list_tasks", "task_status", "cancel_task", "message_task", "mac_context", "screenshot",
-    "remember", "forget_learned", "add_word", "learn", "learning_report", "undo_learning", "tidy_learning", "permissions", "remote_workers", "transit", "fiken", "bring", "read_note", "quit_app", "edit_note", "garmin",
+    "remember", "forget_learned", "add_word", "learn", "learning_report", "undo_learning", "tidy_learning", "permissions", "remote_workers", "transit", "fiken", "bring", "archive_merged_worktree", "read_note", "quit_app", "edit_note", "garmin",
     "imap_mail_find_person", "imap_mail_recent", "imap_mail_draft", "mac_calendar_events",  # reading the IMAP mail and saving drafts
 }
 # Other apps' tools (calendar, notes, Spotify, Linear...) run without asking unless they send, delete or cost money.
@@ -271,6 +271,10 @@ RISKY_BASH = re.compile(
     r"defaults\s+write|launchctl|security\s)", re.I)
 
 
+# Deletes the user allowed without asking because the tool checks their conditions itself (standing rule:
+# archive a worktree once it is merged and live; anything else, it keeps and says why).
+SELF_CHECKED_DELETES = {"mcp__samantha__archive_merged_worktree"}
+
 AGENT_SENDS = ("message_claude_session", "message_remote_session", "sessions_send", "terminals_send")  # to coding agents, not people
 
 
@@ -489,7 +493,7 @@ class Gate:
         if tool_name.startswith("mcp__samantha__ui_") and (why := self._untagged_send(tool_name, tool_input)):
             self.log.append((tool_name, "denied (no tag)"))
             return False, why
-        if not is_delete(tool_name, tool_input) and self.auto(tool_name, tool_input):
+        if (not is_delete(tool_name, tool_input) or tool_name in SELF_CHECKED_DELETES) and self.auto(tool_name, tool_input):
             self.log.append((tool_name, "auto"))
             return True, "allowed"
         if self._covered(tool_name, tool_input):

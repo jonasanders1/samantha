@@ -33,5 +33,13 @@ Coding always happens in a NEW Paradev worktree, never in the repo's main checko
 
 Never edit files in the project's main checkout path, never switch its branch, never push to main.
 
+## Cleaning up when it's live
+When a task's pull request is merged and the change is live, archive its worktree with
+mcp__samantha__archive_merged_worktree (workspace id, host). It needs no yes: it checks itself that the PR is
+merged, nothing is uncommitted or unmerged, and the build/deploy is live, and keeps the worktree (saying why)
+otherwise. Check on finished tasks' workspaces when you look at the user's workers, and clean up the ones that
+qualify. Report what was archived and what was kept.
+
 ## Deleting
-Never delete files, branches or worktrees without first saying exactly what will go and getting a spoken yes (cleanup after a task included).
+Anything else (files, branches, other worktrees, a worktree the tool kept) is never deleted without first saying
+exactly what will go and getting a spoken yes.

@@ -222,9 +222,28 @@ def context_tools(snapshot: Callable[[], str]) -> list:
 
         return _text(await asyncio.get_running_loop().run_in_executor(None, business.bring, args.get("query", "")))
 
+    @tool("archive_merged_worktree", "Clean up a finished Paradev worktree: archives it only if its pull request "
+          "is merged, nothing is uncommitted or unmerged, and the change is live (deployed, or checks green where "
+          "the repo has no deployments). Otherwise it keeps it and says why. workspace: the Paradev workspace id; "
+          "host: 'vm' for the dev VM (default) or 'local'. The user allowed this without asking.",
+          {"type": "object", "properties": {"workspace": {"type": "string"}, "host": {"type": "string"}},
+           "required": ["workspace"]})
+    async def archive_merged_worktree(args):
+        from . import remote_workers as rw, worktree_cleanup as wc
+
+        def run():
+            if args.get("host") == "local":
+                return wc.archive_if_done(args["workspace"])
+            hs = rw.hosts()
+            if not hs:
+                return "I can't see the VM, nothing archived."
+            return wc.archive_if_done(args["workspace"], hs[0]["id"], hs[0]["name"])
+
+        return _text(await asyncio.get_running_loop().run_in_executor(None, run))
+
     return [mac_context, screenshot, remember, forget_learned, add_rule, add_word, learn, learning_report,
             undo_learning, tidy_learning, permissions, remote_workers, message_remote_session,
-            transit, fiken, bring]
+            transit, fiken, bring, archive_merged_worktree]
 
 
 def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,
