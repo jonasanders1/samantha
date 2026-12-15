@@ -280,7 +280,7 @@ class SamanthaApp(rumps.App):
         elif s == "waiting":
             key, img = ("w",), lambda: brand.menubar_image(dot="waiting")
         else:
-            key, img = (s == "paused",), lambda: brand.menubar_image()
+            key, img = (s,), lambda: brand.menubar_image()  # the state too: loading is dimmed, ready isn't
         if key == self._icon_key:
             return
         self._icon_key = key

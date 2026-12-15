@@ -92,18 +92,53 @@ def logo_image(size: float = 28, tile: bool = True):
     return img
 
 
-def menubar_image(level: float | None = None, phase: float = 0.0, dot: str | None = None):
-    """18 pt template image (macOS tints it for light/dark menu bars). With `dot`, a coloured dot is drawn
-    and the image is not a template (bars then use the menu bar's text colour)."""
-    from AppKit import NSBezierPath, NSColor, NSImage, NSMakeRect, NSMakeSize
+MENUBAR_STYLES = ("bars", "tile", "ring")
 
-    w = 18 + (7 if dot else 0)
+
+def _bold_bars(x0: float, y0: float, w: float, h: float, heights) -> None:
+    """The five bars, thick and centred in the box (x0, y0, w, h), heights 0..1 of the box."""
+    from AppKit import NSBezierPath, NSMakeRect
+
+    n = len(heights)
+    bw = w / (n + (n - 1) * 0.55)          # bar width, gap = 0.55 of a bar
+    for i, k in enumerate(heights):
+        bh = max(bw, h * k)
+        r = NSMakeRect(x0 + i * bw * 1.55, y0 + (h - bh) / 2, bw, bh)
+        NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(r, bw / 2, bw / 2).fill()
+
+
+def menu_heights(level: float | None = None, phase: float = 0.0) -> list[float]:
+    """Bar heights 0..1: the logo's shape when still, moving with the voice/work otherwise."""
+    return [h / 40.0 for _, h in bar_heights(level, phase)]
+
+
+def menubar_image(level: float | None = None, phase: float = 0.0, dot: str | None = None, style: str = "tile"):
+    """22 x 18 pt template image (macOS tints it for light/dark menu bars), bold enough to sit next to other apps:
+    'bars' the five bars thick and full height; 'tile' bars cut out of a filled rounded square; 'ring' bars in a
+    filled circle. With `dot`, a coloured dot is added and the image is not a template."""
+    from AppKit import NSBezierPath, NSColor, NSGraphicsContext, NSImage, NSMakeRect, NSMakeSize
+
+    hs = menu_heights(level, phase)
+    base = 22 if style == "bars" else 18
+    w = base + (7 if dot else 0)
     img = NSImage.alloc().initWithSize_(NSMakeSize(w, 18))
     img.lockFocus()
-    draw_bars(18, NSColor.labelColor() if dot else NSColor.blackColor(), bar_heights(level, phase), inset=0.5)
+    ink = NSColor.labelColor() if dot else NSColor.blackColor()
+    ink.setFill()
+    if style == "bars":
+        _bold_bars(1.5, 1, 19, 16, hs)
+    else:
+        shape = (NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(NSMakeRect(0.5, 0.5, 17, 17), 4.5, 4.5)
+                 if style == "tile" else NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(0.5, 0.5, 17, 17)))
+        shape.fill()
+        ctx = NSGraphicsContext.currentContext()
+        ctx.setCompositingOperation_(0)  # clear: the bars are holes in the shape
+        box = (3.6, 3.5, 10.8, 11) if style == "tile" else (4.2, 4, 9.6, 10)
+        _bold_bars(*box, hs)
+        ctx.setCompositingOperation_(2)  # back to normal (source over)
     if dot:
         color(dot).setFill()
-        NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(19.5, 6, 6, 6)).fill()
+        NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(base + 1.5, 6, 6, 6)).fill()
     img.unlockFocus()
     img.setTemplate_(dot is None)
     return img
