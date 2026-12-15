@@ -6,7 +6,7 @@ not in the prompt:
   - clicks on Send / Delete / Pay / Submit-type controls and sending keys (Cmd+Return, Return in a chat app)
     need a yes with a read-back (risk() -> the question the Gate asks);
   - password fields are never typed into;
-  - Right Command or a double Esc stops a running sequence (abort()).
+  - Right Command or a double Esc stops a running sequence (abort()), also mid-stroke while drawing (draw()).
 
 Two ways to work (set_mode, the menu, or "show me" / "do it in the background" by voice):
   - background (the default): she acts through Accessibility (press, focus, insert text, menu items) and sends keys
@@ -19,6 +19,7 @@ user touching either pauses her (a listen-only event tap; her own events carry a
 
 from __future__ import annotations
 
+import math
 import re
 import subprocess
 import threading
@@ -694,6 +695,16 @@ def risk(tool: str, inp: dict) -> str | None:
         if label and RISKY_LABEL.search(label):
             return f'Click "{label}" in {_last_app[0] or "the app"}?'
         return None
+    if tool == "ui_draw":  # a stroke pressed down on a Send/Delete button is a click on it
+        try:
+            starts = [s[0] for s in draw_points(inp.get("strokes"), _draw_rect(inp.get("id"), inp.get("rect")))]
+        except Exception:
+            return None
+        for x, y in starts[:MAX_STROKES]:
+            label = label_at(x, y)
+            if label and RISKY_LABEL.search(label):
+                return f'Draw starting on "{label}" in {inp.get("app") or _last_app[0] or "the app"}?'
+        return None
     if tool == "ui_menu":
         path = str(inp.get("path", ""))
         last = path.split(">")[-1]
@@ -783,6 +794,165 @@ def click_xy(x, y, double: bool = False) -> str:
     _mouse_click(float(x), float(y), double)
     label = label_at(x, y)
     return f"Clicked at {int(float(x))},{int(float(y))}" + (f' ("{label}").' if label else ".")
+
+
+# -- drawing with the mouse (a signature, a sketch) ---------------------------------------------------------------
+DRAW_STEP = 2.0          # points between mouse events along a stroke
+DRAW_DELAY = 0.006       # seconds between them: smooth like a hand, ~330 points a second
+MAX_STROKES = 200
+MAX_EVENTS = 20000
+
+
+def _rect(el) -> tuple[float, float, float, float] | None:
+    AS = _ax()
+    pos, size = _attr(el, "AXPosition"), _attr(el, "AXSize")
+    if pos is None or size is None:
+        return None
+    ok1, p = AS.AXValueGetValue(pos, AS.kAXValueCGPointType, None)
+    ok2, s = AS.AXValueGetValue(size, AS.kAXValueCGSizeType, None)
+    return (p.x, p.y, s.width, s.height) if ok1 and ok2 else None
+
+
+def draw_points(strokes, rect=None) -> list[list[tuple[float, float]]]:
+    """The strokes as screen points. With rect (x, y, w, h) each [x, y] is a fraction 0-1 of that rect (0,0 top
+    left), else screen points. Strokes may come as JSON text."""
+    if isinstance(strokes, str):
+        import json
+
+        strokes = json.loads(strokes)
+    out = []
+    for s in strokes or []:
+        pts = []
+        for p in s or []:
+            x, y = float(p[0]), float(p[1])
+            if rect is not None:
+                x, y = rect[0] + x * rect[2], rect[1] + y * rect[3]
+            pts.append((x, y))
+        if pts:
+            out.append(pts)
+    return out
+
+
+def smooth(pts: list[tuple[float, float]], step: float = DRAW_STEP) -> list[tuple[float, float]]:
+    """A Catmull-Rom curve through the points, sampled every ~step points: a hand's stroke, not a polyline."""
+    if len(pts) < 2:
+        return list(pts)
+    ext = [pts[0], *pts, pts[-1]]
+    out = [pts[0]]
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+        n = max(1, int(math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step))
+        for k in range(1, n + 1):
+            t = k / n
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2
+                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in (0, 1)))
+    return out
+
+
+def _draw_rect(i=None, rect=None):
+    if i is not None:
+        r = _rect(_item(i).el)
+        if r is None:
+            raise ValueError(f"{describe(i)} has no position")
+        return r
+    if rect:
+        r = tuple(float(v) for v in rect)
+        if len(r) != 4:
+            raise ValueError("rect is [x, y, width, height]")
+        return r
+    return None
+
+
+def _owner_at(x: float, y: float) -> tuple[int | None, str]:
+    """(pid, app name) of the window at screen point x,y; (None, "") if nothing can be read there."""
+    try:
+        AS = _ax()
+        err, el = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), float(x), float(y), None)
+        if err != 0 or el is None:
+            return None, ""
+        err, pid = AS.AXUIElementGetPid(el, None)
+        if err != 0:
+            return None, ""
+        from AppKit import NSRunningApplication
+
+        a = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        return int(pid), str(a.localizedName()) if a is not None else ""
+    except Exception:
+        return None, ""
+
+
+def _covered(app, paths) -> str:
+    """Where a stroke would land on another app's window (moved or covered): its name, else ""."""
+    if app is None:
+        return ""
+    pid = app.processIdentifier()
+    for path in paths:
+        for x, y in (path[0], path[len(path) // 2], path[-1]):
+            owner, name = _owner_at(x, y)
+            if owner is not None and owner != pid:
+                return name or "another app"
+    return ""
+
+
+def _post_mouse(Q, kind, x: float, y: float) -> None:
+    e = Q.CGEventCreateMouseEvent(None, kind, Q.CGPointMake(x, y), Q.kCGMouseButtonLeft)
+    if kind in (Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp, Q.kCGEventLeftMouseDragged):
+        Q.CGEventSetIntegerValueField(e, Q.kCGMouseEventClickState, 1)
+    # Not _last_post: a stroke posts every few ms, and abort() ignores Esc within 0.5 s of her last post (her own
+    # key), so the user's Esc could never stop a drawing. The touch watch knows these events by their tag.
+    Q.CGEventPost(Q.kCGHIDEventTap, _tag(e))
+
+
+def draw(app_name: str | None, strokes, i=None, rect=None, speed: float = 1.0) -> str:
+    """Draw with the mouse: for each stroke press at its first point, drag smoothly through the rest, release.
+    Points are screen points, or fractions 0-1 of control id i (from ui_look) or of rect [x, y, w, h]. Needs the
+    real mouse, so in background mode the app comes forward. Esc / the user's touch stops it (the button is
+    released first)."""
+    import Quartz as Q
+
+    _check_abort()
+    r = _draw_rect(i, rect)
+    paths = [smooth(s) for s in draw_points(strokes, r)]
+    if not paths:
+        return "Error: no strokes to draw (strokes: [[[x, y], [x, y], ...], ...])."
+    if len(paths) > MAX_STROKES or sum(map(len, paths)) > MAX_EVENTS:
+        return f"Error: too much to draw at once (max {MAX_STROKES} strokes, {MAX_EVENTS} points): split it."
+    name = (_item(i).app if i is not None else None) or app_name or _target_name()
+    app, real = running_app(name)
+    if app is not None:
+        _set_target(real)
+        if background():
+            _come_forward(app, "drawing needs the real mouse")
+        else:
+            _show(app, pt=paths[0][0])
+        other = _covered(app, paths)
+        if other:
+            return (f"Couldn't draw: {other} is on top where the strokes would go, not {real} (the window moved, "
+                    "closed or is covered). Look or take a screenshot again for the drawing area's position.")
+    _drive()
+    delay = DRAW_DELAY / max(0.2, min(float(speed or 1.0), 5.0))
+    drawn = 0
+    for path in paths:
+        _check_abort()
+        x, y = path[0]
+        _post_mouse(Q, Q.kCGEventMouseMoved, x, y)
+        time.sleep(0.03)
+        _post_mouse(Q, Q.kCGEventLeftMouseDown, x, y)
+        try:
+            time.sleep(0.03)
+            for n, (x, y) in enumerate(path[1:], 1):
+                if n % 25 == 0:
+                    _check_abort()
+                _post_mouse(Q, Q.kCGEventLeftMouseDragged, x, y)
+                time.sleep(delay)
+        finally:
+            _post_mouse(Q, Q.kCGEventLeftMouseUp, x, y)  # never leave the button held down
+        drawn += 1
+        time.sleep(0.05)
+    where = f" in {real}" if app is not None else ""
+    return f"Drew {drawn} stroke{'s' if drawn != 1 else ''}{where} ({sum(map(len, paths))} mouse points). " \
+           "Check it with a screenshot."
 
 
 def label_at(x, y) -> str:
@@ -1440,7 +1610,7 @@ FAILED = re.compile(r"^(Error|No |Couldn't|Unknown|That's a password|The cursor 
                     r"instead of what I typed|isn't up yet|no window or tab matches")
 STEP_TOOL = {"open": "ui_open", "look": "ui_look", "click": "ui_click", "fill": "ui_fill", "set": "ui_set",
              "focus": "ui_focus", "type": "ui_type", "key": "ui_key", "menu": "ui_menu", "scroll": "ui_scroll",
-             "click_xy": "ui_click_xy", "wait": ""}
+             "click_xy": "ui_click_xy", "draw": "ui_draw", "wait": ""}
 
 
 def _pid(app_name: str | None):
@@ -1538,8 +1708,8 @@ def parse_step(st, app: str | None = None) -> dict:
 def run_steps(app_name: str | None, steps: list, show: bool = True) -> str:
     """Do several UI steps in a row without a model round trip between them, then show the window once.
 
-    Each step is {"do": open|look|click|fill|set|focus|type|key|menu|scroll|click_xy|wait, ...its arguments}.
-    click/set/focus/scroll take an id from the last look or a label ("label": "New Message"), found fresh. A step
+    Each step is {"do": open|look|click|fill|set|focus|type|key|menu|scroll|click_xy|draw|wait, ...its arguments}.
+    click/set/focus/scroll/draw take an id from the last look or a label ("label": "New Message"), found fresh. A step
     that would send, delete, pay or submit is never done here: the run stops before it and says to call that one
     step on its own, so the user is asked as always. The run also stops at the first step that fails."""
     done: list[str] = []
@@ -1561,7 +1731,7 @@ def run_steps(app_name: str | None, steps: list, show: bool = True) -> str:
             do = tool[3:] if tool else "wait"
             if do == "open":
                 app = inp.get("app") or app
-            if do in ("click", "set", "focus", "scroll") and inp.get("id") is None and inp.get("label"):
+            if do in ("click", "set", "focus", "scroll", "draw") and inp.get("id") is None and inp.get("label"):
                 i = find_label(inp.get("app") or app, str(inp["label"]))
                 if i is None:
                     done.append(f'{n}. no control called "{inp["label"]}" in {inp.get("app") or app or "the app"}')
@@ -1603,6 +1773,8 @@ def run_steps(app_name: str | None, steps: list, show: bool = True) -> str:
                 res = menu(inp.get("path", ""), inp.get("app"))
             elif do == "scroll":
                 res = scroll(inp.get("direction", "down"), int(inp.get("amount") or 5), inp.get("id"))
+            elif do == "draw":
+                res = draw(app, inp.get("strokes"), inp.get("id"), inp.get("rect"), float(inp.get("speed") or 1.0))
             else:  # click_xy
                 res = click_xy(inp.get("x"), inp.get("y"), bool(inp.get("double")))
         except Stopped:
@@ -1614,7 +1786,7 @@ def run_steps(app_name: str | None, steps: list, show: bool = True) -> str:
         if FAILED.search(res.splitlines()[0] if res else ""):
             done.append("(stopped here: fix this step, then go on)")
             break
-        if do in ("click", "key", "menu", "open", "click_xy"):
+        if do in ("click", "key", "menu", "open", "click_xy", "draw"):
             pid = _pid(app)
             if pid is not None:
                 from . import uiwatch

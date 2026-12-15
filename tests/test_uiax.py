@@ -197,3 +197,75 @@ def test_ui_do_takes_steps_written_as_text(monkeypatch):
     done.clear()
     uiax.run_steps("Calculator", '["click equals"]')
     assert done == [("click", 1)]
+
+
+def test_draw_points_fractions_of_a_rect_and_screen_points():
+    assert uiax.draw_points([[[0, 0], [1, 1]]], (100, 200, 50, 20)) == [[(100.0, 200.0), (150.0, 220.0)]]
+    assert uiax.draw_points('[[[10, 20], [30, 40]], []]') == [[(10.0, 20.0), (30.0, 40.0)]]
+
+
+def test_smooth_passes_through_the_points_in_small_steps():
+    pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 40.0)]
+    out = uiax.smooth(pts)
+    assert out[0] == pts[0] and out[-1] == pytest.approx(pts[-1])
+    assert any(p == pytest.approx(pts[1]) for p in out)
+    steps = [((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5 for a, b in zip(out, out[1:])]
+    assert max(steps) < 4 * uiax.DRAW_STEP
+
+
+def test_draw_asks_only_when_a_stroke_starts_on_a_risky_button(monkeypatch):
+    put([])
+    monkeypatch.setattr(uiax, "label_at", lambda x, y: "Send" if x > 500 else "Signature")
+    assert uiax.risk("ui_draw", {"strokes": [[[10, 10], [20, 20]]]}) is None
+    assert "Send" in uiax.risk("ui_draw", {"strokes": [[[10, 10]], [[600, 10], [610, 10]]]})
+
+
+def test_draw_releases_the_button_when_stopped_mid_stroke(monkeypatch):
+    import sys
+    import types
+
+    posted = []
+    Q = types.SimpleNamespace(kCGEventMouseMoved=5, kCGEventLeftMouseDown=1, kCGEventLeftMouseUp=2,
+                              kCGEventLeftMouseDragged=6, kCGMouseButtonLeft=0, kCGMouseEventClickState=1,
+                              kCGHIDEventTap=0, CGPointMake=lambda x, y: (x, y),
+                              CGEventCreateMouseEvent=lambda s, kind, pt, b: [kind, pt],
+                              CGEventSetIntegerValueField=lambda *a: None, CGEventPost=lambda tap, e: posted.append(e[0]))
+    monkeypatch.setitem(sys.modules, "Quartz", Q)
+    monkeypatch.setattr(uiax, "_tag", lambda e: e)
+    monkeypatch.setattr(uiax, "_drive", lambda now=None: None)
+    monkeypatch.setattr(uiax, "DRAW_DELAY", 0)
+    monkeypatch.setattr(uiax.time, "sleep", lambda s: None)
+    calls = [0]
+
+    def check():
+        calls[0] += 1
+        if calls[0] > 2:
+            raise uiax.Stopped(uiax.STOPPED)
+    monkeypatch.setattr(uiax, "_check_abort", check)
+    with pytest.raises(uiax.Stopped):
+        uiax.draw(None, [[[0, 0], [200, 0]]])
+    assert posted[0] == 5 and posted[1] == 1 and posted[-1] == 2  # moved, pressed ... released
+
+
+def test_ui_draw_is_a_hands_tool_and_auto_allowed():
+    from samantha import agent_tools
+
+    assert "mcp__samantha__ui_draw" in agent_tools.HANDS_TOOLS
+    put([])
+    assert Gate(confirm=lambda q: False).auto("mcp__samantha__ui_draw", {"strokes": []})
+
+
+def test_drawing_does_not_block_the_esc_stop(monkeypatch):
+    import sys
+    import types
+
+    Q = types.SimpleNamespace(kCGEventLeftMouseDown=1, kCGEventLeftMouseUp=2, kCGEventLeftMouseDragged=6,
+                              kCGMouseButtonLeft=0, kCGMouseEventClickState=1, kCGHIDEventTap=0,
+                              CGPointMake=lambda x, y: (x, y), CGEventCreateMouseEvent=lambda *a: [a[1]],
+                              CGEventSetIntegerValueField=lambda *a: None, CGEventPost=lambda tap, e: None)
+    monkeypatch.setattr(uiax, "_tag", lambda e: e)
+    uiax._last_post[0] = 0.0
+    uiax._last_action[0] = time.monotonic()
+    uiax._post_mouse(Q, Q.kCGEventLeftMouseDragged, 10, 10)  # a stroke in progress
+    assert uiax.abort(0.01)
+    uiax._abort_until[0] = 0.0

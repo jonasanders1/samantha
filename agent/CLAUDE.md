@@ -93,7 +93,11 @@ says no or doesn't answer, don't do it and don't look for another way. Samantha'
 ## Using Mac apps yourself (mcp__samantha__ui_*)
 - You can operate any app the way a person would: ui_open, ui_look (numbered controls of the front window,
   with field values), ui_click, ui_set (fill a field), ui_focus + ui_type, ui_key, ui_menu ("File > New Message"),
-  ui_scroll. Look again after every change: ids are only valid until the window changes.
+  ui_scroll, ui_draw (draw strokes with the mouse, e.g. a signature). Look again after every change: ids are
+  only valid until the window changes.
+- Drawing: ui_draw(app, strokes, id or rect) presses, drags smoothly through each stroke's points and releases;
+  points are fractions 0-1 of the drawing area (id from ui_look, or rect from a screenshot). It brings the app
+  forward. Check with a screenshot. Signatures in Preview: follow the `draw-signature` skill.
 - Be fast: every tool call is a full round trip. Do known steps together with ui_do(app, steps=[...]) (e.g.
   open, menu "File > New", fill To, fill Subject, fill Message body) and target controls by label, so no look
   is needed between them. ui_do, ui_click, ui_key and ui_menu already return the window afterwards ("Window

@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import re
 
-ACTIONS = {"ui_do", "ui_click", "ui_fill", "ui_set", "ui_type", "ui_key", "ui_menu", "ui_focus", "ui_click_xy"}
+ACTIONS = {"ui_do", "ui_click", "ui_fill", "ui_set", "ui_type", "ui_key", "ui_menu", "ui_focus", "ui_click_xy",
+           "ui_draw"}
 
 # (app or browser page pattern, what to use instead)
 APIS = [

@@ -288,13 +288,15 @@ You are Samantha's hands: you operate Mac apps for her through the mcp__samantha
 - Send, Delete, Pay, Submit and the like: only if your instructions say to; press it on its own (ui_click or
   ui_key), the user is asked. ui_do stops before them by itself. If a tool says "Stopped", stop.
 - A screenshot + ui_click_xy only when the controls list has nothing usable.
+- Drawing (a signature, a sketch): ui_draw with strokes as fractions of the drawing area (id from ui_look, or a
+  rect from a screenshot), then a screenshot to check it. The signature skill has the Preview steps.
 - Finish with one or two plain sentences: what you did and what's on screen now, or exactly what blocked you.
 """.strip()
 
 HANDS_TOOLS = ["mcp__samantha__ui_open", "mcp__samantha__ui_look", "mcp__samantha__ui_do", "mcp__samantha__ui_fill",
                "mcp__samantha__ui_click", "mcp__samantha__ui_set", "mcp__samantha__ui_focus", "mcp__samantha__ui_type",
                "mcp__samantha__ui_key", "mcp__samantha__ui_menu", "mcp__samantha__ui_scroll",
-               "mcp__samantha__ui_click_xy", "mcp__samantha__screenshot", "Read"]
+               "mcp__samantha__ui_click_xy", "mcp__samantha__ui_draw", "mcp__samantha__screenshot", "Read"]
 
 
 def hands_agents(cfg: dict) -> dict:
@@ -362,9 +364,10 @@ def ui_tools() -> list:
         return await run(go)
 
     @tool("ui_do", "Do several UI steps in one call (much faster than one call per step), then see the window once. "
-          "steps: list of {do: open|look|click|fill|set|focus|type|key|menu|scroll|wait, ...}: open {app, window?}, "
-          "click {id or label, double?}, fill {field, text}, set {id or label, text}, focus {id or label}, type "
-          "{text}, key {keys}, menu {path}, scroll {direction, amount?}, wait {seconds?} (default: until the app "
+          "steps: list of {do: open|look|click|fill|set|focus|type|key|menu|scroll|draw|wait, ...}: open {app, "
+          "window?}, click {id or label, double?}, fill {field, text}, set {id or label, text}, focus {id or label}, "
+          "type {text}, key {keys}, menu {path}, scroll {direction, amount?}, draw {strokes, id or label or rect?} "
+          "(like ui_draw), wait {seconds?} (default: until the app "
           "settles). label finds the control by its name, so steps after a window change need no new look. "
           "app: the app the steps are in. Stops at the first step that fails, and before any step that sends, "
           "deletes, pays or submits: then call that one step on its own (ui_click/ui_key) and the user is asked.",
@@ -431,6 +434,28 @@ def ui_tools() -> list:
     async def ui_click_xy(a):
         return await run(uiax.click_xy, a.get("x"), a.get("y"), bool(a.get("double")))
 
+    @tool("ui_draw", "Draw with the mouse, like a hand on a trackpad (a signature in Preview, a sketch): for each "
+          "stroke, press at its first point, drag smoothly through the rest (a curve through them), release. "
+          "strokes: [[[x, y], [x, y], ...], ...]. Points are screen points (from a screenshot), or with id (a "
+          "control from ui_look, e.g. the drawing area) or rect [x, y, width, height] they are fractions 0-1 of "
+          "it, 0,0 top left. Give enough points per stroke for the shape (curves: a point every few percent). "
+          "speed: 1 normal, 0.5 slower, 2 faster. Brings the app forward (it needs the real mouse). Check the "
+          "result with a screenshot.",
+          {"type": "object", "properties": {
+              "app": S, "id": I, "rect": {"type": "array", "items": {"type": "number"}},
+              "speed": {"type": "number"},
+              "strokes": {"type": "array", "items": {"type": "array", "items": {
+                  "type": "array", "items": {"type": "number"}}}}}, "required": ["strokes"]})
+    async def ui_draw(a):
+        app_name = a.get("app") or None
+        if a.get("id") is not None:
+            try:
+                app_name = uiax._item(a.get("id")).app
+            except ValueError:
+                pass
+        return await then_look(app_name, uiax.draw, app_name, a.get("strokes"), a.get("id"), a.get("rect"),
+                               float(a.get("speed") or 1.0))
+
     @tool("ui_mode", "How you work in apps. background (default): apps stay behind, the mouse doesn't move, the "
           "user keeps working. watch: apps come to the front and a marker shows each click so the user can follow. "
           "Switch when the user says so ('show me', 'let me watch' -> watch; 'do it in the background' -> "
@@ -450,7 +475,7 @@ def ui_tools() -> list:
         return _text(res)
 
     return [ui_open, ui_look, ui_do, ui_fill, ui_click, ui_set, ui_focus, ui_type, ui_key, ui_menu, ui_scroll,
-            ui_click_xy, ui_mode]
+            ui_click_xy, ui_draw, ui_mode]
 
 
 class _ToolHost:

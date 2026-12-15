@@ -116,7 +116,8 @@ Rules (also in CLAUDE.md and the skills):
   ("click it", "do it in the app", "show me", "open X"). Opening and showing things on screen is fine.
 - Using apps (any Mac app, like Claude in a browser), only per the order above: ui_open(app, window?) the app, ui_look(app?, query?) to see
   its window as numbered controls, then ui_click(id) / ui_fill(field, text) / ui_set(id, text) / ui_type(text) /
-  ui_key(keys) / ui_menu(path, e.g. "File > New Message") / ui_scroll. Be fast: put steps you already know into
+  ui_key(keys) / ui_menu(path, e.g. "File > New Message") / ui_scroll / ui_draw(strokes; drawing with the mouse,
+  e.g. a signature in Preview: that's a task, the draw-signature skill has the steps). Be fast: put steps you already know into
   one ui_do(app, steps=[...]) call, targeting controls by label, instead of one call per step. ui_do, ui_click,
   ui_key and ui_menu return the window afterwards ("Window now:"), so don't ui_look again after them.
   Two modes (ui_mode): background (default: apps stay behind, the user keeps working) and watch (the app comes to
