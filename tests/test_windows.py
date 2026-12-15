@@ -297,7 +297,7 @@ def test_a_front_window_hides_the_corners_behind_it():
     back = ("back", (100.0, 100.0, 300.0, 300.0))      # bottom right corner at (400, 400)
     front = ("front", (300.0, 300.0, 500.0, 400.0))    # covers that corner
     assert hands.grip_at(400, 400, [front, back]) is None
-    assert hands.grip_at(400, 400, [back]) == ("back", back[1], "br")
+    assert hands.grip_at(400, 400, [back]) == ("back", back[1], "br", back[1])
     assert hands.grip_at(290, 290, [front, back])[0] == "front"   # just outside front's top left corner
 
 
@@ -344,8 +344,10 @@ class FakeUI:
 class FakeMode(hands.HandMode):
     def __init__(self, wins=()):
         self.posted = []
+        self.wins = list(wins)
         super().__init__(post=lambda kind, x, y, clicks=1: self.posted.append((kind, round(x), round(y), clicks)),
-                         wins=lambda: list(wins), resizer=FakeResizer(), ui=FakeUI())
+                         wins=lambda: list(self.wins), resizer=FakeResizer(), ui=FakeUI(),
+                         screens=lambda: [(0.0, 0.0, 1000.0, 1000.0)])
         self.session = object()     # "on" without a camera
         self._gesture = hands.Gesture((0, 0, 1000, 1000), pos=(500.0, 500.0), near=self._near)
 
@@ -433,3 +435,92 @@ def test_the_users_own_mouse_moves_are_followed():
         m.handle(hand(0.5 - i * 0.01, 0.5, True), t[0], pointer=lambda: (100.0, 100.0))
     # the real pointer was at (100, 100), so the hand carried on from there
     assert m.posted and m.posted[-1][1] < 300 and m.posted[-1][2] < 300
+
+
+# -- hand mode: windows mostly off the screen, and the screen's edges -------------------------------------------
+SCREEN = (0.0, 0.0, 1000.0, 1000.0)
+
+
+def test_a_window_mostly_off_screen_is_grabbed_anywhere_on_its_sliver():
+    right = ("w", (900.0, 100.0, 600.0, 400.0))     # only 100 points of it show at the right edge
+    assert hands.grip_at(950, 300, [right], area=SCREEN)[2:] == ("move", (900.0, 100.0, 100.0, 400.0))
+    assert hands.grip_at(870, 300, [right], area=SCREEN)[2] == "move"      # a little next to it is fine too
+    assert hands.grip_at(840, 300, [right], area=SCREEN) is None
+    below = ("w", (100.0, 960.0, 500.0, 400.0))     # only its title bar shows at the bottom
+    assert hands.grip_at(300, 999, [below], area=SCREEN)[2] == "move"
+    gone = ("w", (1200.0, 100.0, 600.0, 400.0))     # nothing of it on this screen
+    assert hands.grip_at(999, 300, [gone], area=SCREEN) is None
+
+
+def test_a_window_partly_off_screen_has_its_grips_on_the_visible_part():
+    w = ("w", (700.0, 100.0, 600.0, 400.0))         # the right 300 points are off the screen
+    assert hands.grip_at(999, 300, [w], area=SCREEN)[2] == "r"             # the screen's edge holds its right side
+    assert hands.grip_at(972, 300, [w], area=SCREEN)[2] == "r"             # with a wider zone there
+    assert hands.grip_at(990, 490, [w], area=SCREEN)[2] == "br"
+    key, rect, handle, vis = hands.grip_at(990, 490, [w], area=SCREEN)
+    assert hands.grip_point(vis, handle, 990, 490) == (1000.0, 500.0)      # the corner as seen on screen
+    assert hands.resized(rect, "r", -50, 0) == (700, 100, 550, 400)        # but the real side moves
+    assert hands.grip_at(960, 300, [w], area=SCREEN) is None               # inside: an ordinary click
+
+
+@pytest.mark.parametrize("r, expect", [
+    ((100.0, 100.0, 600.0, 400.0), (100.0, 100.0, 600.0, 400.0)),           # fully on screen: unchanged
+    ((900.0, 100.0, 600.0, 400.0), (800.0, 100.0, 600.0, 400.0)),           # 100 points showing: back to 200
+    ((980.0, 100.0, 600.0, 400.0), (800.0, 100.0, 600.0, 400.0)),
+    ((-590.0, 100.0, 600.0, 400.0), (-400.0, 100.0, 600.0, 400.0)),
+    ((100.0, 990.0, 600.0, 400.0), (100.0, 880.0, 600.0, 400.0)),           # title bar kept 120 points up
+    ((100.0, -50.0, 600.0, 400.0), (100.0, 0.0, 600.0, 400.0)),             # title bar never above the screen
+    ((3000.0, 3000.0, 600.0, 400.0), (800.0, 880.0, 600.0, 400.0)),         # far away: to the nearest screen
+])
+def test_keep_visible_leaves_enough_of_a_window_on_screen(r, expect):
+    assert hands.keep_visible(r, [SCREEN]) == expect
+
+
+def test_keep_visible_counts_every_screen():
+    second = (1000.0, 0.0, 1200.0, 900.0)
+    r = (1100.0, 100.0, 600.0, 400.0)
+    assert hands.keep_visible(r, [SCREEN, second]) == r
+
+
+def test_the_hand_near_the_pictures_edge_takes_the_pointer_to_the_screens_edge():
+    right, top = Feeder(), Feeder()
+    right(hand(0.03, 0.5, True), 90)      # the picture's left = the user's right
+    top(hand(0.5, 0.96, True), 90)
+    assert right.g.pos[0] == 999 and abs(right.g.pos[1] - 500) < 1
+    assert top.g.pos[1] == 0 and abs(top.g.pos[0] - 500) < 1
+    still = Feeder()
+    still(hand(0.3, 0.3, True), 90)       # away from the picture's edge nothing drifts
+    assert still.g.pos == (500.0, 500.0)
+
+
+def test_closing_on_a_sliver_pulls_the_window_back_and_never_pushes_it_out_of_reach():
+    m = FakeMode(wins=[("w1", (900.0, 100.0, 600.0, 400.0))])
+    m._gesture.pos = (950.0, 300.0)
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert m._grip and m._grip[2] == "move" and ("show", "move", False) in m.ui.calls
+    m.frames(hand(0.5, 0.5, False), 8)
+    assert m._resize is not None and "down" not in [p[0] for p in m.posted]
+    for i in range(20):                   # pull it left, onto the screen
+        m.frames(hand(0.5 + i * 0.01, 0.5, False), 1)
+    _, (x, y, w, h) = m.resizer.applied[-1]
+    assert x < 850 and (y, w, h) == (100, 600, 400)
+    for i in range(40):                   # then shove it far right again
+        m.frames(hand(0.69 - i * 0.012, 0.5, False), 1)
+    _, (x, y, w, h) = m.resizer.applied[-1]
+    assert x == 800                       # stopped with 200 points still showing
+    m.frames(hand(0.2, 0.5, True), 6)
+    assert m._resize is None
+
+
+def test_a_title_bar_drag_that_ends_far_out_is_pulled_back():
+    m = FakeMode(wins=[("w1", (300.0, 100.0, 600.0, 400.0))])
+    m._gesture.pos = (500.0, 150.0)       # on the title bar, away from corners and edges
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 8)
+    assert "down" in [p[0] for p in m.posted]
+    for i in range(20):
+        m.frames(hand(0.5 - i * 0.01, 0.5, False), 1)
+    assert "drag" in [p[0] for p in m.posted]
+    m.wins = [("w1", (950.0, 100.0, 600.0, 400.0))]   # where the app ended up after the drag
+    m.frames(hand(0.31, 0.5, True), 6)
+    assert m.resizer.applied[-1] == ("el:w1", (800, 100, 600, 400))

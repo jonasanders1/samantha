@@ -18,6 +18,12 @@ slows down and the corner or edge lights up orange; closing the hand there grabs
 window through Accessibility (from the corner the hand closed on, the opposite side stays put) until the hand
 opens. No exact hit on the few-pixel border is needed.
 
+Windows partly off the screen keep their grips on the part you can see (a side cut off by the screen's edge
+grabs from the edge, with a wider zone). One that's only a sliver on screen lights up whole: close the hand
+anywhere on it, or just next to it, to pull it back. No hand move or title bar drag leaves a window with less
+than 200 x 120 points on a screen. Holding the hand near the camera picture's edge keeps pushing the pointer
+that way, so the screen's edges and corners are always reachable.
+
 Pointer and button go out as real mouse events (Quartz, tagged as Samantha's). The camera needs
 NSCameraUsageDescription in Samantha.app's Info.plist (scripts/build_app.sh) and the Camera permission.
 """
@@ -69,6 +75,18 @@ TOP_EDGE_IN = 3
 STICKY = 16              # a grip being shown holds on this much further out (no flicker at the zone's border)
 MIN_W, MIN_H = 240, 160  # a resize never makes a window smaller than this
 WINS_EVERY_S = 0.4       # how often the window list is read again for grips
+# Windows partly off the screen: grips sit on the part you can see, a side cut off by the screen's edge reaches
+# further in, and a window that's only a sliver on screen can be grabbed anywhere on it (and a bit around it) to
+# pull it back. No drag or drop leaves a window with less than KEEP_W x KEEP_H on a screen, title bar included.
+CLIPPED_IN = 24          # extra inward reach for a side cut off by the screen's edge
+SLIVER_W, SLIVER_H = 160, 100   # less than this showing (of a bigger window): a sliver
+SLIVER_PAD = 40          # a sliver's grab zone reaches this far around it
+KEEP_W, KEEP_H = 200, 120
+# Reaching the screen's edges: the hand near the camera picture's edge keeps pushing the pointer that way (like
+# a joystick), faster the closer it is, so the edges and corners are reachable however far the pointer is.
+PUSH_ZONE_X = 0.12       # picture widths from the left and right edges
+PUSH_ZONE_Y = 0.10       # ... and the top and bottom
+PUSH_SPEED = 0.6         # screen widths a second at the picture's very edge
 PICTURE_ASPECT = 0.75    # the camera picture is 4:3, so a picture unit up is 3/4 of one across
 LOST_RELEASE_S = 0.4     # a pressed button is let go this long after the hand leaves the picture
 LOST_RESET_S = 0.3       # a hand that comes back after this long starts fresh (like lifting a mouse)
@@ -135,51 +153,121 @@ def gain(speed: float) -> float:
     return GAIN_SLOW + (GAIN_FAST - GAIN_SLOW) * (speed - SPEED_SLOW) / (SPEED_FAST - SPEED_SLOW)
 
 
+def edge_push(f: tuple[float, float], dt: float, screen_w: float) -> tuple[float, float]:
+    """Pointer points to add this frame for a hand near the camera picture's edge (f: picture coordinates)."""
+    def depth(v: float, zone: float) -> float:
+        if v < zone:
+            return (zone - v) / zone
+        if v > 1 - zone:
+            return -(v - (1 - zone)) / zone
+        return 0.0
+    k = PUSH_SPEED * dt * screen_w
+    # mirrored: the picture's left (x near 0) is the user's right; Vision's y goes up, so a hand low in the
+    # picture (y near 0) pushes the pointer down the screen and one high up pushes it up
+    return depth(f[0], PUSH_ZONE_X) * k, depth(f[1], PUSH_ZONE_Y) * k
+
+
 Rect = tuple[float, float, float, float]
 
 
-def handle_at(x: float, y: float, r: Rect, extra: float = 0.0) -> str | None:
+def handle_at(x: float, y: float, r: Rect, extra: float = 0.0, wide: str = "") -> str | None:
     """Which part of window r (x, y, w, h; top left origin) the point grabs for a resize: a corner ("tl", "tr",
-    "bl", "br"), an edge ("l", "r", "t", "b") or None. extra widens every zone (for the grip already shown)."""
+    "bl", "br"), an edge ("l", "r", "t", "b") or None. extra widens every zone (for the grip already shown);
+    the sides in wide (cut off by the screen's edge) reach CLIPPED_IN further inside."""
     wx, wy, ww, wh = r
-    dl, dr, dt, db = x - wx, wx + ww - x, y - wy, wy + wh - y   # distance to each side, > 0 inside
+    d = {"l": x - wx, "r": wx + ww - x, "t": y - wy, "b": wy + wh - y}   # distance to each side, > 0 inside
+
+    def inside(side: str, base: float) -> float:
+        return base + extra + (CLIPPED_IN if side in wide else 0.0)
+
     co = CORNER_OUT + extra
     best = None
-    for v, dv in (("t", dt), ("b", db)):
-        cin = (TOP_CORNER_IN if v == "t" else CORNER_IN) + extra
-        if not -co <= dv <= cin:
+    for v in "tb":
+        cin = TOP_CORNER_IN if v == "t" else CORNER_IN
+        if not -co <= d[v] <= inside(v, cin):
             continue
-        for hz, dh in (("l", dl), ("r", dr)):
-            if -co <= dh <= cin:
-                d = abs(dv) + abs(dh)
-                if best is None or d < best[0]:
-                    best = (d, v + hz)
+        for hz in "lr":
+            if -co <= d[hz] <= inside(hz, cin):
+                dist = abs(d[v]) + abs(d[hz])
+                if best is None or dist < best[0]:
+                    best = (dist, v + hz)
     if best:
         return best[1]
     eo = EDGE_OUT + extra
-    if -extra <= dt and -extra <= db:
-        for hz, dh in sorted((("l", dl), ("r", dr)), key=lambda t: abs(t[1])):
-            if -eo <= dh <= EDGE_IN + extra:
+    if -extra <= d["t"] and -extra <= d["b"]:
+        for hz in sorted("lr", key=lambda s: abs(d[s])):
+            if -eo <= d[hz] <= inside(hz, EDGE_IN):
                 return hz
-    if -extra <= dl and -extra <= dr:
-        for v, dv in sorted((("b", db), ("t", dt)), key=lambda t: abs(t[1])):
-            if -eo <= dv <= (TOP_EDGE_IN if v == "t" else EDGE_IN) + extra:
+    if -extra <= d["l"] and -extra <= d["r"]:
+        for v in sorted("bt", key=lambda s: abs(d[s])):
+            if -eo <= d[v] <= inside(v, TOP_EDGE_IN if v == "t" else EDGE_IN):
                 return v
     return None
 
 
-def grip_at(x: float, y: float, wins: list, current: tuple | None = None) -> tuple | None:
-    """The grip under the point: (key, rect, handle) of the frontmost window whose corner or edge zone it is in.
-    wins: [(key, rect)] front to back. A window the point is inside (not on its border) hides those behind it."""
+def clip(r: Rect, area: Rect) -> Rect | None:
+    """The part of r inside area (None: nothing)."""
+    x0, y0 = max(r[0], area[0]), max(r[1], area[1])
+    x1, y1 = min(r[0] + r[2], area[0] + area[2]), min(r[1] + r[3], area[1] + area[3])
+    return (x0, y0, x1 - x0, y1 - y0) if x1 > x0 and y1 > y0 else None
+
+
+def cut_sides(r: Rect, vis: Rect) -> str:
+    """The sides of r the screen's edge cuts off (the visible part's side isn't the window's)."""
+    return "".join(s for s, cut in (("l", vis[0] > r[0]), ("t", vis[1] > r[1]),
+                                    ("r", vis[0] + vis[2] < r[0] + r[2]),
+                                    ("b", vis[1] + vis[3] < r[1] + r[3])) if cut)
+
+
+def is_sliver(r: Rect, vis: Rect) -> bool:
+    return vis != r and ((vis[2] < SLIVER_W and r[2] > vis[2]) or (vis[3] < SLIVER_H and r[3] > vis[3]))
+
+
+def grip_at(x: float, y: float, wins: list, current: tuple | None = None, area: Rect | None = None) -> tuple | None:
+    """The grip under the point: (key, rect, handle, visible part) of the frontmost window whose corner or edge
+    zone it is in; handle "move" for a window that's only a sliver on screen (grab it anywhere to pull it back).
+    wins: [(key, rect)] front to back; area: the screen the pointer is on. A window the point is inside (not on
+    its border) hides those behind it."""
     for key, r in wins:
-        extra = STICKY if current is not None and current[0] == key and current[2] is not None else 0.0
-        h = handle_at(x, y, r, extra)
+        vis = clip(r, area) if area is not None else r
+        if vis is None:
+            continue
+        extra = STICKY if current is not None and current[0] == key else 0.0
+        if is_sliver(r, vis):
+            pad = SLIVER_PAD + extra
+            if vis[0] - pad <= x <= vis[0] + vis[2] + pad and vis[1] - pad <= y <= vis[1] + vis[3] + pad:
+                return key, r, "move", vis
+            continue
+        h = handle_at(x, y, vis, extra, cut_sides(r, vis))
         if h:
-            return key, r, h
-        wx, wy, ww, wh = r
-        if wx <= x < wx + ww and wy <= y < wy + wh:
+            return key, r, h, vis
+        if vis[0] <= x < vis[0] + vis[2] and vis[1] <= y < vis[1] + vis[3]:
             return None
     return None
+
+
+def _shows_enough(r: Rect, s: Rect) -> bool:
+    x, y, w, h = r
+    kw, kh = min(KEEP_W, w), min(KEEP_H, h)
+    return x <= s[0] + s[2] - kw and x + w >= s[0] + kw and s[1] <= y <= s[1] + s[3] - kh
+
+
+def keep_visible(r: Rect, screens: list) -> Rect:
+    """r moved (never resized) so at least KEEP_W x KEEP_H of it, title bar included, is on a screen; unchanged
+    when it already is. It goes to the screen it overlaps most (or the nearest one)."""
+    if not screens or any(_shows_enough(r, s) for s in screens):
+        return r
+    x, y, w, h = r
+
+    def score(s):
+        c = clip(r, s)
+        if c is not None:
+            return -c[2] * c[3]
+        return math.hypot(x + w / 2 - (s[0] + s[2] / 2), y + h / 2 - (s[1] + s[3] / 2))
+
+    s = min(screens, key=score)
+    kw, kh = min(KEEP_W, w), min(KEEP_H, h)
+    return (min(max(x, s[0] + kw - w), s[0] + s[2] - kw), min(max(y, s[1]), s[1] + s[3] - kh), w, h)
 
 
 def grip_point(r: Rect, handle: str, x: float, y: float) -> tuple[float, float]:
@@ -303,6 +391,8 @@ class Gesture:
                 g *= NEAR_GAIN
             # mirrored like a mirror picture; Vision's y goes up, the screen's down
             dx, dy = -dx * g, -dy * g * PICTURE_ASPECT
+            px, py = edge_push(f, min(dt, 0.1), self.area[2])
+            dx, dy = dx + px, dy + py
         else:
             self._rest = f
         self._prev, self._prev_t = f, now
@@ -451,6 +541,13 @@ def _window_frames() -> list:
     return out
 
 
+def _screen_rects() -> list:
+    """Every display's (x, y, w, h), top left origin."""
+    from . import windows as W
+
+    return [sc.rect for sc in W.screens()]
+
+
 class _AXResizer:
     """Resizes a window through Accessibility (like samantha.windows), so no exact hit on its border is needed."""
 
@@ -469,7 +566,11 @@ class _AXResizer:
     def apply(self, el, old: Rect, new: Rect) -> None:
         from . import windows as W
 
-        if (round(new[0]), round(new[1])) != (round(old[0]), round(old[1])):
+        moved = (round(new[0]), round(new[1])) != (round(old[0]), round(old[1]))
+        if moved and (round(new[2]), round(new[3])) == (round(old[2]), round(old[3])):
+            W.move_to(el, new[0], new[1])   # only where it sits
+            return
+        if moved:
             W._set_frame(el, new)   # a left or top side moved: where and size
             return
         import Quartz as Q
@@ -504,15 +605,20 @@ def _double_click_s() -> float:
 class HandMode:
     """The camera loop. start() and stop() from any thread; on_note(text) tells the user things out loud."""
 
-    def __init__(self, on_note=None, post=_post, wins=_window_frames, resizer=None, ui=None):
+    def __init__(self, on_note=None, post=_post, wins=_window_frames, resizer=None, ui=None,
+                 screens=_screen_rects):
         self.on_note = on_note or (lambda s: None)
         self.post = post
         self.wins_src = wins
+        self.screens_src = screens
+        self._screens: list = []
+        self._press_win = None                # the window a mouse press landed on (kept on screen after a drag)
+        self._dragged = False
         self.resizer = resizer or _AXResizer()
         self.ui = ui or _GripUI()
         self._wins: list = []
         self._wins_at = -1e9
-        self._grip: tuple | None = None      # (key, rect, handle) the pointer is on now: closing resizes it
+        self._grip: tuple | None = None      # (key, rect, handle, visible part) under the pointer: closing grabs it
         self._resize: dict | None = None     # the resize in progress
         self.session = None
         self._delegate = None
@@ -631,18 +737,34 @@ class HandMode:
                 if real is not None and math.hypot(real[0] - self._posted[0], real[1] - self._posted[1]) > 3:
                     g.sync(*real)
             if not g.pressed and pts and now - self._wins_at >= WINS_EVERY_S:
-                self._wins_at = now
-                try:
-                    self._wins = list(self.wins_src() or [])
-                except Exception:
-                    self._wins = []
+                self._read_windows(now)
             for ev in g.feed(pts, now):
                 self._act(ev, now)
             if not g.pressed and self._resize is None:
-                self._show_grip(grip_at(*g.pos, self._wins, self._grip) if self._wins else None)
+                self._show_grip(self._grip_at(*g.pos))
+
+    def _read_windows(self, now: float) -> list:
+        self._wins_at = now
+        try:
+            self._wins = list(self.wins_src() or [])
+        except Exception:
+            self._wins = []
+        try:
+            self._screens = list(self.screens_src() or []) or [self._gesture.area]
+        except Exception:
+            self._screens = [self._gesture.area]
+        return self._wins
+
+    def _grip_at(self, x: float, y: float) -> tuple | None:
+        if not self._wins or self._gesture is None:
+            return None
+        return grip_at(x, y, self._wins, self._grip, self._gesture.area)
 
     def _near(self, x: float, y: float) -> bool:
-        return bool(self._wins) and grip_at(x, y, self._wins, self._grip) is not None
+        return self._grip_at(x, y) is not None
+
+    def _vis(self, r: Rect) -> Rect:
+        return clip(r, self._gesture.area) or r
 
     def _show_grip(self, grip: tuple | None) -> None:
         if grip == self._grip:
@@ -652,52 +774,86 @@ class HandMode:
             if grip is None:
                 self.ui.hide()
             else:
-                self.ui.show(grip[1], grip[2], grip_point(grip[1], grip[2], *self._gesture.pos), False)
+                self.ui.show(grip[3], grip[2], grip_point(grip[3], grip[2], *self._gesture.pos), False)
         except Exception:
             pass
 
     def _start_resize(self, x: float, y: float, now: float) -> bool:
-        """Closing the hand on a lit corner or edge: resize that window instead of pressing the button."""
-        key, rect, handle = self._grip
+        """Closing the hand on a lit corner, edge or sliver: resize (or for a sliver, move) that window through
+        Accessibility instead of pressing the button."""
+        key, rect, handle, vis = self._grip
         try:
             el = self.resizer.find(key, rect)
         except Exception:
             el = None
         if el is None:
             return False
-        px, py = grip_point(rect, handle, x, y)
+        px, py = grip_point(vis, handle, x, y)   # on the visible part: a cut-off corner is held at the screen edge
         self._gesture.snap(px, py)
+        px, py = self._gesture.pos
         self._resize = {"el": el, "start": rect, "rect": rect, "handle": handle, "at": (px, py)}
         self.post("move", px, py)
         self._posted = (px, py)
         self.clicks += 1
         try:
-            self.ui.show(rect, handle, (px, py), True)
+            self.ui.show(vis, handle, (px, py), True)
         except Exception:
             pass
         return True
+
+    def _drag_window(self, rs: dict, x: float, y: float) -> None:
+        dx, dy = x - rs["at"][0], y - rs["at"][1]
+        if rs["handle"] == "move":
+            sx, sy, w, h = rs["start"]
+            new = keep_visible((sx + dx, sy + dy, w, h), self._screens)
+        else:
+            new = resized(rs["start"], rs["handle"], dx, dy)
+        if new != rs["rect"]:
+            try:
+                self.resizer.apply(rs["el"], rs["rect"], new)
+            except Exception:
+                pass
+            rs["rect"] = new
+        self.post("move", x, y)
+        self._posted = (x, y)
+        vis = self._vis(new)
+        try:
+            self.ui.show(vis, rs["handle"], grip_point(vis, rs["handle"], x, y), True)
+        except Exception:
+            pass
+
+    def _keep_on_screen(self, key, now: float) -> None:
+        """After a drag with the mouse button (a title bar move): pull the window back if it went too far out."""
+        for k, r in self._read_windows(now):
+            if k != key:
+                continue
+            new = keep_visible(r, self._screens)
+            if new != r:
+                try:
+                    el = self.resizer.find(k, r)
+                    if el is not None:
+                        self.resizer.apply(el, r, new)
+                except Exception:
+                    pass
+                self._wins_at = -1e9
+            return
+
+    def _window_under(self, x: float, y: float):
+        for k, r in self._wins:
+            v = clip(r, self._gesture.area)
+            if v is not None and v[0] <= x < v[0] + v[2] and v[1] <= y < v[1] + v[3]:
+                return k
+        return None
 
     def _act(self, ev, now: float) -> None:
         kind, x, y = ev[0], float(ev[1]), float(ev[2])
         rs = self._resize
         if rs is not None:
             if kind == "drag":
-                new = resized(rs["start"], rs["handle"], x - rs["at"][0], y - rs["at"][1])
-                if new != rs["rect"]:
-                    try:
-                        self.resizer.apply(rs["el"], rs["rect"], new)
-                    except Exception:
-                        pass
-                    rs["rect"] = new
-                self.post("move", x, y)
-                self._posted = (x, y)
-                try:
-                    self.ui.show(new, rs["handle"], grip_point(new, rs["handle"], x, y), True)
-                except Exception:
-                    pass
+                self._drag_window(rs, x, y)
             elif kind == "up":
                 self._resize, self._grip = None, None
-                self._wins_at = -1e9   # read the windows again: this one has a new size
+                self._wins_at = -1e9   # read the windows again: this one has a new size or place
                 try:
                     self.ui.hide()
                 except Exception:
@@ -713,15 +869,20 @@ class HandMode:
             self.post("move", x, y)
             self.post("down", x, y, self._clicks)
             self._down = (x, y)
+            self._press_win, self._dragged = self._window_under(x, y), False
             self.clicks += 1
         elif kind == "up":
             if self._down is not None:
                 self._down = None
                 self.post("up", x, y, self._clicks or 1)
+                if self._dragged and self._press_win is not None:
+                    self._keep_on_screen(self._press_win, now)
+                self._press_win, self._dragged = None, False
         elif kind == "drag":
             if self._down is None:   # never drag without a press (the button was let go elsewhere)
                 return
             self._down = (x, y)
+            self._dragged = True
             self.post("drag", x, y, self._clicks or 1)
         else:
             self.post("move", x, y)

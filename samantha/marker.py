@@ -101,6 +101,8 @@ def grip_frame(rect, handle: str, point, screen_h: float) -> tuple[float, float,
     """The highlight panel's frame (Cocoa: bottom-left origin) for a grip on window rect (top-left origin)."""
     x, y, w, h = rect
     px, py = point
+    if handle == "move":     # a window that's only a sliver on screen: the whole visible part
+        return x, screen_h - y - h, w, h
     if len(handle) == 2:
         return px - GRIP_SIZE / 2, screen_h - py - GRIP_SIZE / 2, GRIP_SIZE, GRIP_SIZE
     if handle in ("l", "r"):
@@ -124,7 +126,14 @@ def _make_grip():
             w, h = b.size.width, b.size.height
             a = 1.0 if self.active else 0.75
             orange = NSColor.colorWithCalibratedRed_green_blue_alpha_
-            if len(self.handle) == 2:
+            if self.handle == "move":
+                box = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(NSMakeRect(2, 2, w - 4, h - 4), 6, 6)
+                orange(1.0, 0.42, 0.21, 0.28 if self.active else 0.16).setFill()
+                box.fill()
+                box.setLineWidth_(4.0)
+                orange(1.0, 0.42, 0.21, a).setStroke()
+                box.stroke()
+            elif len(self.handle) == 2:
                 cx, cy = w / 2, h / 2
                 NSColor.colorWithCalibratedRed_green_blue_alpha_(1.0, 0.42, 0.21, 0.3 if self.active else 0.16)\
                     .setFill()
