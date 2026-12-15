@@ -1,31 +1,59 @@
-"""Hand mode: move windows with your hand in front of the camera. Off unless the user turns it on (by voice or
-the menu), and it turns itself off after a few minutes without seeing a hand. Everything stays on the Mac:
-Apple's Vision framework finds the hand's joints in each camera frame; no picture is kept or sent.
+"""Hand mode: use your hand in front of the camera as a mouse. Off unless the user turns it on (by voice or the
+menu), and it turns itself off after a few minutes without seeing a hand. Everything stays on the Mac: Apple's
+Vision framework finds the hand's joints in each camera frame; no picture is kept or sent.
 
-  open hand    the pointer follows the hand (the camera picture is mirrored, so moving right moves right)
-  close it     grabs the window under the pointer
-  move it      the window follows
-  open it      drops the window where it is
+  open hand    moves the pointer, nothing else (like moving a mouse without pressing it)
+  close it     presses the mouse button where the pointer is
+  move it      drags (windows by the title bar, window edges and corners, sliders, files...)
+  open it      lets go of the button; a quick close and open is a click, two are a double click
 
-Windows move through Accessibility like samantha.windows. The camera needs NSCameraUsageDescription in
-Samantha.app's Info.plist (scripts/build_app.sh) and the Camera permission.
+The pointer works like a mouse, not a touch screen: it moves by how far the hand moves (slow moves are precise,
+fast ones cover the screen), and stays put when the hand leaves the picture. A filter takes out the camera's
+jitter, small wobbles don't move it at all, and it stops while the hand closes or opens so small targets like a
+window's red and green buttons can be hit. The button is always let go when the hand is lost, hand mode turns
+off or Samantha quits.
+
+Pointer and button go out as real mouse events (Quartz, tagged as Samantha's). The camera needs
+NSCameraUsageDescription in Samantha.app's Info.plist (scripts/build_app.sh) and the Camera permission.
 """
 
 from __future__ import annotations
 
+import atexit
 import math
 import os
+import signal
 import threading
 import time
 from dataclasses import dataclass, field
 
 FINGERS = ("Index", "Middle", "Ring", "Little")
-CLOSED_BELOW = 1.30      # fingertips' distance to the wrist / the palm's length: a fist is ~1.0, an open hand ~1.9
-OPEN_ABOVE = 1.60        # between the two: no change (so a half-open hand doesn't flicker)
-STEADY_FRAMES = 3        # frames a new hand shape must last before it counts
-MARGIN = 0.15            # the camera picture's outer 15% maps to the screen edge: no stretching to reach corners
-SMOOTH = 0.35            # how far the pointer moves toward the hand each frame (lower = steadier, slower)
-LOST_DROP_S = 0.6        # a grabbed window is dropped this long after the hand leaves the picture
+# Hand shape: fingertips' distance to the wrist / the palm's length. A fist is ~1.0, an open hand ~1.9.
+CLOSED_BELOW = 1.30      # this closed (for PRESS_FRAMES frames in a row) presses the button
+OPEN_ABOVE = 1.60        # this open (for RELEASE_FRAMES frames in a row) lets go; in between nothing changes
+CLOSING_BELOW = 1.50     # an open hand this closed has started to close: the pointer stops so it can't slip
+OPENING_ABOVE = 1.40     # a closed hand this open has started to open: the pointer stops, so it lets go in place
+PRESS_FRAMES = 3
+RELEASE_FRAMES = 3
+SHAPE_SMOOTH = 0.6       # how much of each new openness reading counts (the rest is the previous value)
+FREEZE_MAX_S = 0.5       # a hand held half closed gets the pointer back after this long
+SETTLE_S = 0.15          # the pointer stays still this long after a press or a release
+DRAG_START = 6.0         # pixels the hand must move while closed before it drags (so a click stays a click)
+# Pointer: a One Euro filter on the hand's position (calm when slow, little lag when fast), then mouse-like
+# relative motion with acceleration. Picture units are camera picture widths; speeds are per second.
+FILTER_MIN_CUTOFF = 0.8  # Hz: lower = steadier when the hand is nearly still
+FILTER_BETA = 6.0        # how quickly the filter opens up as the hand speeds up
+FILTER_D_CUTOFF = 1.0
+DEAD_ZONE = 0.006        # a resting hand must move this far before the pointer moves at all
+STILL_SPEED = 0.03       # slower than this for STILL_S: the hand is resting again (the dead zone comes back)
+STILL_S = 0.15
+GAIN_SLOW = 0.6          # screen widths per picture width when moving slowly (precise)
+GAIN_FAST = 2.2          # ... and when moving fast (across the screen with a short move)
+SPEED_SLOW = 0.05
+SPEED_FAST = 0.8
+PICTURE_ASPECT = 0.75    # the camera picture is 4:3, so a picture unit up is 3/4 of one across
+LOST_RELEASE_S = 0.4     # a pressed button is let go this long after the hand leaves the picture
+LOST_RESET_S = 0.3       # a hand that comes back after this long starts fresh (like lifting a mouse)
 IDLE_OFF_S = 180         # no hand for this long: the camera turns off
 
 
@@ -55,62 +83,165 @@ def anchor(pts: dict) -> tuple[float, float] | None:
     return sum(pts[k][0] for k in keys) / len(keys), sum(pts[k][1] for k in keys) / len(keys)
 
 
-def to_screen(nx: float, ny: float, area: tuple[float, float, float, float], margin: float = MARGIN):
-    """A point in the camera picture (Vision: 0-1, origin bottom left, as the camera sees it) -> a screen point
-    (top left origin). Mirrored, so it moves like the user's own hand in a mirror."""
-    x, y, w, h = area
-    fx = (1 - nx - margin) / (1 - 2 * margin)
-    fy = (1 - ny - margin) / (1 - 2 * margin)
-    fx, fy = min(max(fx, 0.0), 1.0), min(max(fy, 0.0), 1.0)
-    return x + fx * (w - 1), y + fy * (h - 1)
+class OneEuro:
+    """The One Euro filter (Casiez et al. 2012) for one coordinate: strong smoothing at low speed, less as the
+    speed goes up, so a still hand is calm and a moving one doesn't lag."""
+
+    def __init__(self, min_cutoff=FILTER_MIN_CUTOFF, beta=FILTER_BETA, d_cutoff=FILTER_D_CUTOFF):
+        self.min_cutoff, self.beta, self.d_cutoff = min_cutoff, beta, d_cutoff
+        self.x: float | None = None
+        self.dx = 0.0
+        self.t = 0.0
+
+    @staticmethod
+    def _alpha(dt: float, cutoff: float) -> float:
+        return 1.0 / (1.0 + 1.0 / (2 * math.pi * cutoff * dt))
+
+    def __call__(self, x: float, t: float) -> float:
+        if self.x is None:
+            self.x, self.dx, self.t = x, 0.0, t
+            return x
+        dt = max(t - self.t, 1e-3)
+        self.dx += self._alpha(dt, self.d_cutoff) * ((x - self.x) / dt - self.dx)
+        self.x += self._alpha(dt, self.min_cutoff + self.beta * abs(self.dx)) * (x - self.x)
+        self.t = t
+        return self.x
+
+
+def gain(speed: float) -> float:
+    """Screen widths per picture width at this hand speed (picture widths a second): mouse-like acceleration."""
+    if speed <= SPEED_SLOW:
+        return GAIN_SLOW
+    if speed >= SPEED_FAST:
+        return GAIN_FAST
+    return GAIN_SLOW + (GAIN_FAST - GAIN_SLOW) * (speed - SPEED_SLOW) / (SPEED_FAST - SPEED_SLOW)
 
 
 @dataclass
 class Gesture:
-    """Hand shapes over time -> pointer and grab events. Pure: fed with joints, returns what to do."""
+    """Hand shapes over time -> mouse events. Pure: fed with joints, returns what to do:
+    ("move", x, y) pointer only, ("down", x, y) press, ("drag", x, y) move while pressed, ("up", x, y) let go.
+    Coordinates are screen points (top left origin) inside area."""
     area: tuple[float, float, float, float]
-    closed: bool = False
-    grabbing: bool = False
-    pos: tuple[float, float] | None = None
-    _pending: bool | None = None
+    pos: tuple[float, float] | None = None   # where the pointer is (set it to the real pointer to start there)
+    pressed: bool = False
+    _shape: float | None = None
     _count: int = 0
-    _last_seen: float = 0.0
-    events: list = field(default_factory=list)
+    _fx: OneEuro = field(default_factory=OneEuro)
+    _fy: OneEuro = field(default_factory=OneEuro)
+    _prev: tuple[float, float] | None = None  # the filtered hand position last frame
+    _prev_t: float = 0.0
+    _rest: tuple[float, float] | None = None  # where a resting hand is (None while it moves)
+    _still_since: float | None = None
+    _freeze_since: float | None = None
+    _settle_until: float = 0.0
+    _press_at: tuple[float, float] | None = None
+    _dragging: bool = False
+    _virtual: tuple[float, float] | None = None  # where a pressed pointer would be before the drag starts
+    _last_seen: float | None = None
+
+    def __post_init__(self):
+        if self.pos is None:
+            x, y, w, h = self.area
+            self.pos = (x + w / 2, y + h / 2)
+
+    def sync(self, x: float, y: float) -> None:
+        """The real pointer moved (the user's own mouse or trackpad): carry on from there."""
+        if not self.pressed:
+            self.pos = self._clamp(x, y)
+
+    def _clamp(self, x: float, y: float) -> tuple[float, float]:
+        ax, ay, w, h = self.area
+        return min(max(x, ax), ax + w - 1), min(max(y, ay), ay + h - 1)
+
+    def _reset_tracking(self) -> None:
+        self._fx, self._fy = OneEuro(), OneEuro()
+        self._prev = self._rest = None
+        self._still_since = self._freeze_since = None
+        self._shape = None
+        self._count = 0
 
     def feed(self, pts: dict | None, now: float) -> list[tuple]:
         out: list[tuple] = []
         a = anchor(pts) if pts else None
         o = openness(pts) if pts else None
         if a is None or o is None:
-            if self.grabbing and now - self._last_seen > LOST_DROP_S:
-                self.grabbing = self.closed = False
-                out.append(("drop",) + tuple(self.pos or (0, 0)))
+            if self._last_seen is not None and now - self._last_seen > LOST_RELEASE_S and self.pressed:
+                out.append(self._up(now))
             return out
+        if self._last_seen is None or now - self._last_seen > LOST_RESET_S:
+            self._reset_tracking()
         self._last_seen = now
-        target = to_screen(a[0], a[1], self.area)
-        if self.pos is None:
-            self.pos = target
+
+        # 1. the hand's shape: smoothed, with hysteresis and a few steady frames before it counts
+        self._shape = o if self._shape is None else self._shape + SHAPE_SMOOTH * (o - self._shape)
+        o = self._shape
+        changing = (not self.pressed and o < CLOSING_BELOW) or (self.pressed and o > OPENING_ABOVE)
+        if changing:
+            self._freeze_since = self._freeze_since if self._freeze_since is not None else now
         else:
-            self.pos = (self.pos[0] + (target[0] - self.pos[0]) * SMOOTH,
-                        self.pos[1] + (target[1] - self.pos[1]) * SMOOTH)
-        shape = True if o < CLOSED_BELOW else False if o > OPEN_ABOVE else self.closed
-        if shape != self.closed:
-            if self._pending == shape:
-                self._count += 1
+            self._freeze_since = None
+        flip = (o < CLOSED_BELOW) if not self.pressed else (o > OPEN_ABOVE)
+        self._count = self._count + 1 if flip else 0
+
+        # 2. the pointer: filtered, dead zone at rest, relative with acceleration
+        f = (self._fx(a[0], now), self._fy(a[1], now))
+        dx = dy = 0.0
+        if self._prev is not None:
+            dt = max(now - self._prev_t, 1e-3)
+            speed = math.hypot(f[0] - self._prev[0], f[1] - self._prev[1]) / dt
+            if self._rest is not None:
+                if math.hypot(f[0] - self._rest[0], f[1] - self._rest[1]) >= DEAD_ZONE:
+                    self._rest, self._still_since = None, None
+                    dx, dy = f[0] - self._prev[0], f[1] - self._prev[1]
             else:
-                self._pending, self._count = shape, 1
-            if self._count >= STEADY_FRAMES:
-                self.closed, self._pending, self._count = shape, None, 0
-                if shape:
-                    self.grabbing = True
-                    out.append(("grab",) + self.pos)
-                elif self.grabbing:
-                    self.grabbing = False
-                    out.append(("drop",) + self.pos)
+                dx, dy = f[0] - self._prev[0], f[1] - self._prev[1]
+                if speed < STILL_SPEED:
+                    self._still_since = self._still_since if self._still_since is not None else now
+                    if now - self._still_since >= STILL_S:
+                        self._rest, self._still_since = f, None
+                else:
+                    self._still_since = None
+            g = gain(speed) * (self.area[2])
+            # mirrored like a mirror picture; Vision's y goes up, the screen's down
+            dx, dy = -dx * g, -dy * g * PICTURE_ASPECT
         else:
-            self._pending, self._count = None, 0
-        out.append(("drag" if self.grabbing else "move",) + self.pos)
+            self._rest = f
+        self._prev, self._prev_t = f, now
+
+        frozen = now < self._settle_until or (
+            self._freeze_since is not None and now - self._freeze_since < FREEZE_MAX_S)
+        if self.pressed and self._count >= RELEASE_FRAMES:
+            out.append(self._up(now))
+            return out
+        if not self.pressed and self._count >= PRESS_FRAMES:
+            self.pressed, self._count = True, 0
+            self._press_at, self._virtual, self._dragging = self.pos, self.pos, False
+            self._settle_until = now + SETTLE_S
+            self._freeze_since = None
+            out.append(("down",) + self.pos)
+            return out
+        if frozen or (dx == 0 and dy == 0):
+            return out
+        if self.pressed and not self._dragging:
+            self._virtual = self._clamp(self._virtual[0] + dx, self._virtual[1] + dy)
+            if math.hypot(self._virtual[0] - self._press_at[0], self._virtual[1] - self._press_at[1]) < DRAG_START:
+                return out
+            self._dragging = True
+            new = self._virtual
+        else:
+            new = self._clamp(self.pos[0] + dx, self.pos[1] + dy)
+        if new == self.pos:
+            return out
+        self.pos = new
+        out.append(("drag" if self.pressed else "move",) + self.pos)
         return out
+
+    def _up(self, now: float) -> tuple:
+        self.pressed, self._count, self._dragging = False, 0, False
+        self._settle_until = now + SETTLE_S
+        self._freeze_since = None
+        return ("up",) + tuple(self.pos)
 
 
 # -- the Mac ----------------------------------------------------------------------------------------------------
@@ -152,31 +283,6 @@ def camera_ready() -> str:
     return ""
 
 
-def _window_at(x: float, y: float):
-    """(window element, pid, app name) under a screen point, skipping Samantha's own and the desktop."""
-    import ApplicationServices as AS
-    from AppKit import NSRunningApplication
-
-    from . import windows
-
-    err, el = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), float(x), float(y), None)
-    if err != 0 or el is None:
-        return None
-    err, pid = AS.AXUIElementGetPid(el, None)
-    if err != 0 or pid == os.getpid():
-        return None
-    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
-    name = str(app.localizedName()) if app is not None else ""
-    if name in windows.SKIP_APPS:
-        return None
-    win = el if windows._attr(el, "AXRole") == "AXWindow" else windows._attr(el, "AXWindow")
-    if win is None or windows._attr(win, "AXSubrole") not in ("AXStandardWindow", "AXDialog", None):
-        return None
-    if windows._attr(win, "AXFullScreen"):
-        return None
-    return win, int(pid), name
-
-
 _cls: list = []
 
 
@@ -200,20 +306,58 @@ def _frames_class():
     return _cls[0]
 
 
+def _pointer() -> tuple[float, float] | None:
+    """Where the real pointer is (screen points, top left origin)."""
+    try:
+        import Quartz as Q
+
+        p = Q.CGEventGetLocation(Q.CGEventCreate(None))
+        return float(p.x), float(p.y)
+    except Exception:
+        return None
+
+
+def _post(kind: str, x: float, y: float, clicks: int = 1) -> None:
+    """One real mouse event: move, down, drag or up (left button), tagged as Samantha's own."""
+    import Quartz as Q
+
+    from . import uiax
+
+    t = {"move": Q.kCGEventMouseMoved, "down": Q.kCGEventLeftMouseDown,
+         "drag": Q.kCGEventLeftMouseDragged, "up": Q.kCGEventLeftMouseUp}[kind]
+    e = Q.CGEventCreateMouseEvent(None, t, Q.CGPointMake(x, y), Q.kCGMouseButtonLeft)
+    if kind in ("down", "up", "drag"):
+        Q.CGEventSetIntegerValueField(e, Q.kCGMouseEventClickState, clicks)
+    Q.CGEventPost(Q.kCGHIDEventTap, uiax._tag(e))
+
+
+def _double_click_s() -> float:
+    try:
+        from AppKit import NSEvent
+
+        return float(NSEvent.doubleClickInterval())
+    except Exception:
+        return 0.5
+
+
 class HandMode:
     """The camera loop. start() and stop() from any thread; on_note(text) tells the user things out loud."""
 
-    def __init__(self, on_note=None):
+    def __init__(self, on_note=None, post=_post):
         self.on_note = on_note or (lambda s: None)
+        self.post = post
         self.session = None
         self._delegate = None
         self._queue = None
         self._busy = False
+        self._lock = threading.RLock()
         self._gesture: Gesture | None = None
-        self._held = None          # (window, offset_x, offset_y, app name) while grabbed
+        self._down: tuple[float, float] | None = None   # where the button is held down (None: it's up)
+        self._posted: tuple[float, float] | None = None
+        self._clicks = 0
+        self._last_down = (0.0, 0.0, 0.0)                # time, x, y of the last press
         self._last_hand = 0.0
-        self._last_move = 0.0
-        self.moved: list[str] = []
+        self.clicks = 0
 
     @property
     def on(self) -> bool:
@@ -221,7 +365,7 @@ class HandMode:
 
     def start(self) -> str:
         if self.on:
-            return "Hand mode is already on: close your hand over a window to grab it, open it to let go."
+            return "Hand mode is already on: open hand moves the pointer, close it to press, open it to let go."
         why = camera_ready()
         if why:
             return why
@@ -230,7 +374,7 @@ class HandMode:
         from AppKit import NSScreen
 
         f = NSScreen.screens()[0].frame()  # the whole main display, menu bar included
-        self._gesture = Gesture((0.0, 0.0, float(f.size.width), float(f.size.height)))
+        self._gesture = Gesture((0.0, 0.0, float(f.size.width), float(f.size.height)), pos=_pointer())
         dev = AV.AVCaptureDevice.defaultDeviceWithMediaType_(AV.AVMediaTypeVideo)
         if dev is None:
             return "I can't find a camera."
@@ -247,25 +391,38 @@ class HandMode:
         self._queue = dispatch.dispatch_queue_create(b"samantha.hands", None)
         out.setSampleBufferDelegate_queue_(self._delegate, self._queue)
         s.addOutput_(out)
+        _guard_exit()
         self.session = s
         self._last_hand = time.monotonic()
         s.startRunning()
         threading.Thread(target=self._watch_idle, daemon=True).start()
-        return ("Hand mode is on. Hold your open hand up to the camera to move the pointer, close it over a "
-                "window to grab it, move, and open your hand to drop it.")
+        return ("Hand mode is on. Your open hand moves the pointer; close it to press the mouse button, move to "
+                "drag, and open it to let go. A quick close and open is a click.")
 
     def stop(self, why: str = "") -> str:
-        s, self.session = self.session, None
+        with self._lock:
+            s, self.session = self.session, None
+            self.release()
         if s is None:
             return "Hand mode is off."
-        self._release()
         try:
             s.stopRunning()
         except Exception:
             pass
-        n = len(self.moved)
-        self.moved = []
-        return "Hand mode is off" + (f" ({why})" if why else "") + (f"; you moved {n} window(s)." if n else ".")
+        n, self.clicks = self.clicks, 0
+        return "Hand mode is off" + (f" ({why})" if why else "") + (f"; you pressed {n} time(s)." if n else ".")
+
+    def release(self) -> None:
+        """Let go of the mouse button if hand mode holds it down. Safe to call any time, from any thread."""
+        with self._lock:
+            d, self._down = self._down, None
+            if self._gesture is not None:
+                self._gesture.pressed = False
+            if d is not None:
+                try:
+                    self.post("up", d[0], d[1], self._clicks or 1)
+                except Exception:
+                    pass
 
     def _watch_idle(self) -> None:
         while self.on:
@@ -280,15 +437,50 @@ class HandMode:
         self._busy = True
         try:
             pts = self._joints(buf)
-            now = time.monotonic()
-            if pts:
-                self._last_hand = now
-            for ev in self._gesture.feed(pts, now) if self._gesture else []:
-                self._act(ev)
+            self.handle(pts, time.monotonic())
         except Exception:
-            pass
+            self.release()
         finally:
             self._busy = False
+
+    def handle(self, pts: dict | None, now: float, pointer=_pointer) -> None:
+        """One camera frame's joints (or None): update the gesture and post its mouse events."""
+        with self._lock:
+            g = self._gesture
+            if not self.on or g is None:
+                return
+            if pts:
+                self._last_hand = now
+            if self._down is None and self._posted is not None:
+                real = pointer()   # the user moved the real mouse or trackpad meanwhile: carry on from there
+                if real is not None and math.hypot(real[0] - self._posted[0], real[1] - self._posted[1]) > 3:
+                    g.sync(*real)
+            for ev in g.feed(pts, now):
+                self._act(ev, now)
+
+    def _act(self, ev, now: float) -> None:
+        kind, x, y = ev[0], float(ev[1]), float(ev[2])
+        if kind == "down":
+            t, lx, ly = self._last_down
+            self._clicks = self._clicks + 1 if (now - t < _double_click_s() and
+                                                math.hypot(x - lx, y - ly) < 5) else 1
+            self._last_down = (now, x, y)
+            self.post("move", x, y)
+            self.post("down", x, y, self._clicks)
+            self._down = (x, y)
+            self.clicks += 1
+        elif kind == "up":
+            if self._down is not None:
+                self._down = None
+                self.post("up", x, y, self._clicks or 1)
+        elif kind == "drag":
+            if self._down is None:   # never drag without a press (the button was let go elsewhere)
+                return
+            self._down = (x, y)
+            self.post("drag", x, y, self._clicks or 1)
+        else:
+            self.post("move", x, y)
+        self._posted = (x, y)
 
     def _joints(self, buf) -> dict | None:
         import CoreMedia as CM
@@ -316,44 +508,37 @@ class HandMode:
                 pts[key] = (float(loc.x), float(loc.y))
         return pts
 
-    def _act(self, ev) -> None:
-        import Quartz as Q
 
-        from . import uiax, windows
+def _release_all() -> None:
+    m = _mode[0]
+    if m is not None:
+        m.release()
 
-        kind, x, y = ev[0], float(ev[1]), float(ev[2])
-        now = time.monotonic()
-        if kind in ("move", "drag"):
-            if now - self._last_move < 1 / 40:
-                return
-            self._last_move = now
-            e = Q.CGEventCreateMouseEvent(None, Q.kCGEventMouseMoved, Q.CGPointMake(x, y), Q.kCGMouseButtonLeft)
-            Q.CGEventPost(Q.kCGHIDEventTap, uiax._tag(e))
-            if kind == "drag" and self._held is not None:
-                w, dx, dy, _ = self._held
-                windows.move_to(w, x - dx, y - dy)
-        elif kind == "grab":
-            hit = _window_at(x, y)
-            if hit is None:
-                return
-            w, pid, name = hit
-            r = windows._frame(w)
-            if r is None:
-                return
-            self._held = (w, x - r[0], y - r[1], name)
-            from AppKit import NSApplicationActivateIgnoringOtherApps, NSRunningApplication
 
-            windows._ax().AXUIElementPerformAction(w, "AXRaise")
-            app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
-            if app is not None:
-                app.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
-        elif kind == "drop":
-            self._release()
+_exit_guarded: list[bool] = []
 
-    def _release(self) -> None:
-        if self._held is not None:
-            self.moved.append(self._held[3])
-        self._held = None
+
+def _guard_exit() -> None:
+    """Let go of the button when Samantha exits: normally (atexit) or by SIGTERM/SIGHUP."""
+    if _exit_guarded:
+        return
+    _exit_guarded.append(True)
+    atexit.register(_release_all)
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        try:
+            old = signal.getsignal(sig)
+
+            def handler(signum, frame, old=old):
+                _release_all()
+                if callable(old):
+                    old(signum, frame)
+                elif old != signal.SIG_IGN:
+                    signal.signal(signum, signal.SIG_DFL)
+                    os.kill(os.getpid(), signum)
+
+            signal.signal(sig, handler)
+        except (ValueError, OSError):  # not the main thread: atexit still covers a normal exit
+            pass
 
 
 _mode: list[HandMode | None] = [None]

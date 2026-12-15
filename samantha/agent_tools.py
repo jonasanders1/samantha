@@ -555,9 +555,10 @@ def layout_tools() -> list:
             return await run(tabs.order, app, win, a.get("tabs") or [])
         return await run(tabs.describe, app, win)
 
-    @tool("ui_hand", "Hand mode: the user moves windows with their hand in front of the camera (open hand = "
-          "pointer, close it over a window = grab, move, open = drop). on: true to turn it on ('let me move "
-          "windows with my hand', 'hand mode'), false to turn it off; leave out to say whether it's on. The camera "
+    @tool("ui_hand", "Hand mode: the user's hand in front of the camera works as a mouse (open hand = "
+          "move the pointer only, close = press the button, move closed = drag, open = let go; a quick close and "
+          "open is a click). on: true to turn it on ('let me use my hand as a mouse', 'move windows with my "
+          "hand', 'hand mode'), false to turn it off; leave out to say whether it's on. The camera "
           "is only on while this is, and turns itself off after a few minutes without a hand.",
           {"type": "object", "properties": {"on": {"type": "boolean"}}})
     async def ui_hand(a):

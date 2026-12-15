@@ -144,44 +144,166 @@ def test_openness_tells_a_fist_from_an_open_hand():
     assert hands.openness({"Wrist": (0, 0)}) is None
 
 
-def test_camera_point_to_screen_is_mirrored_with_a_margin():
-    area = (0, 0, 1470, 956)
-    assert hands.to_screen(0.5, 0.5, area) == pytest.approx((734.5, 477.5))
-    x, _ = hands.to_screen(0.8, 0.5, area)   # the hand on the picture's right = the user's left
-    assert x < 734
-    assert hands.to_screen(0.99, 0.99, area) == (0, 0)  # the margin reaches the corner
-    assert hands.to_screen(0.01, 0.01, area) == (1469, 955)
+class Feeder:
+    """Feeds a Gesture at 30 frames a second and keeps every event."""
+
+    def __init__(self, g=None):
+        self.g = g or hands.Gesture((0, 0, 1000, 1000), pos=(500.0, 500.0))
+        self.t = 0.0
+        self.events = []
+
+    def __call__(self, pts, n=1):
+        for _ in range(n):
+            self.t += 1 / 30
+            self.events.extend(self.g.feed(pts, self.t))
+        return self
+
+    def kinds(self):
+        return [e[0] for e in self.events]
 
 
-def test_close_grabs_move_drags_open_drops():
-    g = hands.Gesture((0, 0, 1000, 1000))
-    t = 0.0
-    kinds = []
-    def feed(pts):
-        nonlocal t
-        t += 0.033
-        kinds.extend(e[0] for e in g.feed(pts, t))
-    for _ in range(3):
-        feed(hand(0.5, 0.5, True))
-    assert "grab" not in kinds and kinds[-1] == "move"
-    feed(hand(0.5, 0.5, False))
-    feed(hand(0.5, 0.5, False))
-    assert "grab" not in kinds  # one or two frames could be noise
-    feed(hand(0.5, 0.5, False))
-    assert kinds.count("grab") == 1 and kinds[-1] == "drag"
+def test_a_still_hand_with_camera_jitter_keeps_the_pointer_still():
+    import random
+
+    rnd = random.Random(1)
+    f = Feeder()
+    for _ in range(90):
+        f(hand(0.5 + rnd.uniform(-0.003, 0.003), 0.5 + rnd.uniform(-0.003, 0.003), True))
+    assert f.g.pos == (500.0, 500.0) and "down" not in f.kinds()
+
+
+def test_jitter_on_the_edge_of_closed_never_presses():
+    """A half-closed hand whose openness flickers around the thresholds doesn't press or click."""
+    f = Feeder()
+    open_, closed = hand(0.5, 0.5, True), hand(0.5, 0.5, False)
+    for i in range(60):
+        f(closed if i % 3 == 0 else open_)   # one closed frame now and then: noise
+    assert "down" not in f.kinds()
+
+
+def test_open_hand_only_moves_the_pointer_mirrored_and_with_acceleration():
+    slow, fast = Feeder(), Feeder()
+    slow(hand(0.5, 0.5, True), 5)
+    fast(hand(0.5, 0.5, True), 5)
+    for i in range(30):   # the same 0.15 picture widths, slowly and quickly
+        slow(hand(0.5 - i * 0.005, 0.5, True))
+    for i in range(6):
+        fast(hand(0.5 - i * 0.025, 0.5, True))
+    slow(hand(0.355, 0.5, True), 15)
+    fast(hand(0.375, 0.5, True), 15)
+    assert set(slow.kinds()) == {"move"} and set(fast.kinds()) == {"move"}
+    assert slow.g.pos[0] > 520                        # the hand went to the picture's left = the user's right
+    assert fast.g.pos[0] - 500 > 1.5 * (slow.g.pos[0] - 500)   # faster moves go further
+    assert slow.g.pos[0] - 500 < 150                  # slow moves are precise, not the whole screen
+
+
+def test_quick_close_and_open_is_a_click_in_place():
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 10)
+    start = f.g.pos
+    # the hand drifts a little while it closes and opens: the click still lands where the pointer was
+    for i in range(6):
+        f(hand(0.5 + i * 0.002, 0.5 + i * 0.002, False))
+    for i in range(6):
+        f(hand(0.512, 0.512, True))
+    downs = [e for e in f.events if e[0] == "down"]
+    ups = [e for e in f.events if e[0] == "up"]
+    assert len(downs) == 1 and len(ups) == 1
+    assert downs[0][1:] == start and ups[0][1:] == start
+    assert "drag" not in f.kinds()
+    assert f.kinds().index("down") < f.kinds().index("up")
+
+
+def test_close_move_open_is_press_drag_release():
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 10)
+    f(hand(0.5, 0.5, False), 8)
+    assert f.kinds().count("down") == 1 and "up" not in f.kinds()
+    for i in range(20):
+        f(hand(0.5 - i * 0.01, 0.5, False))
+    assert "drag" in f.kinds() and "move" not in f.kinds()[f.kinds().index("down"):]
+    x_dragged = f.g.pos[0]
+    assert x_dragged > 540
+    f(hand(0.31, 0.5, True), 6)
+    assert f.kinds().count("up") == 1
+    up = [e for e in f.events if e[0] == "up"][0]
+    assert up[1] == x_dragged           # let go where the drag ended, not where the opening moved it
+
+
+def test_right_after_letting_go_nothing_is_dragged():
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 10)
+    f(hand(0.5, 0.5, False), 8)
+    f(hand(0.5, 0.5, True), 8)
+    for i in range(15):
+        f(hand(0.5 - i * 0.01, 0.5, True))
+    after = f.kinds()[f.kinds().index("up") + 1:]
+    assert after and set(after) == {"move"}
+    assert not f.g.pressed
+
+
+def test_losing_the_hand_while_pressed_lets_go():
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 5)
+    f(hand(0.5, 0.5, False), 6)
+    assert f.g.pressed
+    f(None, 3)
+    assert "up" not in f.kinds()    # a frame or two without a hand is normal
+    f(None, 20)
+    assert f.kinds().count("up") == 1 and not f.g.pressed
+
+
+def test_a_hand_coming_back_does_not_jump_the_pointer():
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 10)
+    pos = f.g.pos
+    f(None, 30)
+    f(hand(0.2, 0.7, True), 10)     # back somewhere else in the picture, like lifting a mouse
+    assert f.g.pos == pos
+
+
+class FakeMode(hands.HandMode):
+    def __init__(self):
+        self.posted = []
+        super().__init__(post=lambda kind, x, y, clicks=1: self.posted.append((kind, round(x), round(y), clicks)))
+        self.session = object()     # "on" without a camera
+        self._gesture = hands.Gesture((0, 0, 1000, 1000), pos=(500.0, 500.0))
+
+
+def test_hand_mode_posts_real_mouse_events_and_counts_double_clicks():
+    m = FakeMode()
+    t = [0.0]
+    def frames(pts, n):
+        for _ in range(n):
+            t[0] += 1 / 30
+            m.handle(pts, t[0], pointer=lambda: None)
+    frames(hand(0.5, 0.5, True), 5)
+    for _ in range(2):
+        frames(hand(0.5, 0.5, False), 5)
+        frames(hand(0.5, 0.5, True), 4)
+    kinds = [p[0] for p in m.posted]
+    assert kinds == ["move", "down", "up", "move", "down", "up"]
+    assert [p[3] for p in m.posted if p[0] == "down"] == [1, 2]
+
+
+def test_turning_hand_mode_off_lets_go_of_the_button():
+    m = FakeMode()
+    t = [0.0]
+    for i in range(12):
+        t[0] += 1 / 30
+        m.handle(hand(0.5, 0.5, i < 5), t[0], pointer=lambda: None)
+    assert m.posted[-1][0] == "down"
+    m.stop()
+    assert m.posted[-1][0] == "up" and m._down is None
+    m.release()                     # twice is harmless
+    assert [p[0] for p in m.posted].count("up") == 1
+
+
+def test_the_users_own_mouse_moves_are_followed():
+    m = FakeMode()
+    t = [0.0]
     for i in range(10):
-        feed(hand(0.5 - i * 0.02, 0.5, False))
-    assert kinds[-1] == "drag" and g.pos[0] > 500  # moved toward the user's right (mirrored)
-    for _ in range(3):
-        feed(hand(0.3, 0.5, True))
-    assert kinds.count("drop") == 1 and kinds[-1] == "move"
-
-
-def test_losing_the_hand_while_grabbing_drops_it():
-    g = hands.Gesture((0, 0, 1000, 1000))
-    for i in range(4):
-        g.feed(hand(0.5, 0.5, False), i * 0.03)
-    assert g.grabbing
-    assert g.feed(None, 0.2) == []
-    ev = g.feed(None, 1.0)
-    assert ev and ev[0][0] == "drop" and not g.grabbing
+        t[0] += 1 / 30
+        m.handle(hand(0.5 - i * 0.01, 0.5, True), t[0], pointer=lambda: (100.0, 100.0))
+    # the real pointer was at (100, 100), so the hand carried on from there
+    assert m.posted and m.posted[-1][1] < 300 and m.posted[-1][2] < 300
