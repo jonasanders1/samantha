@@ -47,3 +47,20 @@ def test_spoken_summary_label_is_never_said():
 
     said, more = speakable_summary("Spoken summary: All good. Details:\n- one")
     assert said == "All good." and more
+
+
+def test_headline_then_table_without_details():
+    from samantha.report import parse
+
+    r = parse("1 activity · 8.5 km in 52m\n\n| When | km |\n|---|---|\n| Tue 15 Dec 20:45 | 8.47 |")
+    assert r.headline == "1 activity · 8.5 km in 52m"
+    assert r.body.startswith("| When | km |")
+
+
+def test_a_table_or_list_never_lands_in_the_headline():
+    from samantha.report import parse
+
+    r = parse("| a | b |\n|---|---|\n| 1 | 2 |")
+    assert r.headline == "" and r.body.startswith("| a | b |")
+    r = parse("Here you go:\n- one\n- two")
+    assert r.headline == "Here you go:" and r.body == "- one\n- two"

@@ -349,12 +349,13 @@ def activities(d: date, days: int = 7, kind: str = ""):
                      f"{p}, avg HR {num(a.get('averageHR'))}, max HR {num(a.get('maxHR'))}, "
                      f"training effect aerobic {num(a.get('aerobicTrainingEffect'), 1)} anaerobic "
                      f"{num(a.get('anaerobicTrainingEffect'), 1)}, elevation gain {num(a.get('elevationGain'))} m.")
-    lines.insert(0, f"{len(acts)} {kind or 'activities'} from {start.isoformat()} to {d.isoformat()}, total "
+    what = kind or ("activity" if len(acts) == 1 else "activities")
+    lines.insert(0, f"{len(acts)} {what} from {start.isoformat()} to {d.isoformat()}, total "
                     f"{num(tot_km, 1)} km in {hm(tot_s)}.")
     md = table(["When", "Activity", "km", "Time", "Pace", "HR"],
                [[short_date(r[0]), r[2] or r[1], r[3] if r[3] not in ("0.00", "–") else "–", r[4], r[5], r[6]]
                 for r in rows])
-    return lines, "Activities", md, f"{len(acts)} {kind or 'activities'} · {num(tot_km, 1)} km in {hm(tot_s)}"
+    return lines, "Activities", md, f"{len(acts)} {what} · {num(tot_km, 1)} km in {hm(tot_s)}"
 
 
 def training(d: date, days: int = 1):

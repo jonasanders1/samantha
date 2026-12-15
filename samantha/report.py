@@ -30,6 +30,25 @@ def _first_sentence(t: str) -> tuple[str, str]:
     return (t[:m.start()].strip(), t[m.end():].strip()) if m else (t.strip(), "")
 
 
+_BLOCK = re.compile(r"^\s*(?:\||::|[-*•]\s|\d+[.)]\s|#{1,6}\s|```)")
+
+
+def _lead(t: str) -> tuple[str, str]:
+    """(opening line, the rest) for a report without "Details:". A short first paragraph followed by structure
+    (a table, a chart, bullets, a heading) is the headline; else the first sentence, but never past a line break,
+    so a table or a list can't end up inside the headline."""
+    m = re.search(r"\n\s*\n", t)
+    if m and "\n" not in t[:m.start()].strip() and _BLOCK.match(t[m.end():]):
+        return t[:m.start()].strip(), t[m.end():].strip()
+    first, rest = _first_sentence(t)
+    if "\n" in first:
+        lines = first.split("\n", 1)
+        if _BLOCK.match(lines[0]):  # it opens with the table or list itself
+            return "", t
+        first, rest = lines[0].strip(), (lines[1].strip() + ("\n" + rest if rest else "")).strip()
+    return first, rest
+
+
 def _bulletize(flat: str) -> str:
     """One long paragraph -> an opening line, then a bullet per "Label: text" part (label in bold)."""
     parts = _LABEL.split(flat.strip())
@@ -64,7 +83,7 @@ def parse(text: str) -> Report:
     if m:
         spoken, details = t[:m.start()].strip(), t[m.end():].strip()
     else:
-        spoken, details = _first_sentence(t)
+        spoken, details = _lead(t)
     # "Headline. Spoken summary: what was said." -> the headline stays, the spoken part isn't repeated
     sm = _SPOKEN.search(spoken)
     if sm:
