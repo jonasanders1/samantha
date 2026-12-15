@@ -42,35 +42,38 @@ def _repo(url: str) -> str:
     return m.group(1)
 
 
-PROD_BRANCH = "main"            # where production is built from (e.g. dev -> test -> main)
-PROD_ENV = re.compile(r"(?i)^prod")
-
-
 def _contains(repo: str, base: str, sha: str) -> bool:
     """True if commit `sha` is part of `base` (a branch or a commit)."""
     cmp = _gh("api", f"repos/{repo}/compare/{sha}...{base}")
     return (cmp or {}).get("status") in ("ahead", "identical")
 
 
-def is_live(repo: str, merge_sha: str) -> tuple[bool, str]:
-    """Live = in production: the change has reached the main branch, and (for repos that deploy) a successful
-    Production deployment contains it. Merged into dev, test or staged isn't live yet."""
-    if not _contains(repo, PROD_BRANCH, merge_sha):
-        return False, f"it hasn't reached {PROD_BRANCH} (production) yet"
-    deps = _gh("api", f"repos/{repo}/deployments?per_page=50") or []
-    prod = [d for d in deps if PROD_ENV.search(d.get("environment") or "")]
-    if not prod:
+def is_live(repo: str, merge_sha: str, branch: str) -> tuple[bool, str]:
+    """Done = the PR's branch (dev, test, staged, main...) was built and deployed with the change. Every environment
+    that deploys from that branch must have a successful deployment containing the merge. Repos that don't deploy
+    that branch: the merge's checks must be green."""
+    deps = [d for d in _gh("api", f"repos/{repo}/deployments?ref={branch}&per_page=50") or [] if d.get("ref") == branch]
+    envs = list(dict.fromkeys(d.get("environment") or "?" for d in deps))
+    if not envs:
         runs = (_gh("api", f"repos/{repo}/commits/{merge_sha}/check-runs?per_page=100") or {}).get("check_runs", [])
         bad = [r["name"] for r in runs if r.get("status") != "completed"
                or r.get("conclusion") not in ("success", "skipped", "neutral")]
         if bad:
             return False, "checks not green on the merge: " + ", ".join(bad[:4])
-        return True, f"in {PROD_BRANCH}, no production deployments in this repo, checks green"
-    for d in prod:  # newest first
-        states = _gh("api", f"repos/{repo}/deployments/{d['id']}/statuses?per_page=1") or []
-        if states and states[0].get("state") == "success" and (d["sha"] == merge_sha or _contains(repo, d["sha"], merge_sha)):
-            return True, f"in {PROD_BRANCH} and deployed to {d.get('environment')}"
-    return False, f"in {PROD_BRANCH}, but no successful production deployment contains it yet"
+        return True, f"merged into {branch}, which doesn't deploy; checks green"
+    missing = []
+    for env in envs:
+        ok = False
+        for d in (d for d in deps if (d.get("environment") or "?") == env):  # newest first
+            states = _gh("api", f"repos/{repo}/deployments/{d['id']}/statuses?per_page=1") or []
+            if states and states[0].get("state") == "success":
+                ok = d["sha"] == merge_sha or _contains(repo, d["sha"], merge_sha)
+                break
+        if not ok:
+            missing.append(env)
+    if missing:
+        return False, f"merged into {branch}, but not deployed yet to {', '.join(missing)}"
+    return True, f"merged into {branch} and deployed to {', '.join(envs)}"
 
 
 def archive_if_done(workspace: str, host_id: str = "local", host_name: str = "local", dry: bool = False) -> str:
@@ -90,7 +93,7 @@ def archive_if_done(workspace: str, host_id: str = "local", host_name: str = "lo
         pr = next((p for p in prs or [] if p.get("headRefOid") == head), None)
         if not pr:
             return f"Kept {name}: no merged pull request has its latest commit (something may be unmerged)."
-        live, why = is_live(repo, pr["mergeCommit"]["oid"])
+        live, why = is_live(repo, pr["mergeCommit"]["oid"], pr["baseRefName"])
         if not live:
             return f"Kept {name}: PR #{pr['number']} is merged, but {why}."
     except (RuntimeError, subprocess.TimeoutExpired) as e:

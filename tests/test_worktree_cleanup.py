@@ -22,7 +22,7 @@ def _setup(monkeypatch, dirty="", head="abc", prs=None, live=(True, "deployed"))
                                                             "remote": "https://github.com/acme/app.git"}[g[0]])
     monkeypatch.setattr(wc, "_gh", lambda *a: prs if prs is not None else
                         [{"number": 5, "headRefOid": "abc", "mergeCommit": {"oid": "m"}, "baseRefName": "main"}])
-    monkeypatch.setattr(wc, "is_live", lambda r, s: live)
+    monkeypatch.setattr(wc, "is_live", lambda r, s, b: live)
     monkeypatch.setattr(wc, "_log_cleanup", lambda e: None)
     return archived
 
