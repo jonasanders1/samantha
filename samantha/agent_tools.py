@@ -160,8 +160,24 @@ def context_tools(snapshot: Callable[[], str]) -> list:
             return _text(grants.revoke(args.get("what", "")))
         return _text(grants.describe())
 
+    @tool("remote_workers", "Coding agents on the user's other machines (the dev VM, where most of their Claude "
+          "Code and Paradev workers run). Read-only. action 'overview': every workspace there with its agent's state "
+          "now, and Claude sessions active in the last `hours` (default 24) with the last thing each said. action "
+          "'read' with what (ticket id like PT-3592, branch or name): that worker's last messages, its branch and "
+          "what isn't pushed. Use for 'how did the workers do overnight', 'what is the grading worker doing'.",
+          {"type": "object", "properties": {"action": {"type": "string", "enum": ["overview", "read"]},
+                                            "what": {"type": "string"}, "hours": {"type": "number"}},
+           "required": ["action"]})
+    async def remote_workers(args):
+        from . import remote_workers as rw
+
+        loop = asyncio.get_running_loop()
+        if args.get("action") == "read":
+            return _text(await loop.run_in_executor(None, rw.read, args.get("what", "")))
+        return _text(await loop.run_in_executor(None, rw.overview, float(args.get("hours") or 24)))
+
     return [mac_context, screenshot, remember, forget_learned, add_rule, add_word, learn, learning_report,
-            undo_learning, tidy_learning, permissions]
+            undo_learning, tidy_learning, permissions, remote_workers]
 
 
 def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,
