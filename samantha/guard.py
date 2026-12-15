@@ -226,7 +226,7 @@ class Guard:
                 from . import lessons, skills
 
                 lessons.touch()
-                found, how = lessons.match(text), skills.match(text)  # what she learned that fits this request
+                found, how = lessons.match(text, self._context()), skills.match(text)  # what she learned that fits
                 used = ([x["id"] for x in found], [x["slug"] for x in how])
                 extra = "\n\n".join(b for b in (lessons.prompt_block(found), skills.prompt_block(how)) if b)
                 if extra:
@@ -267,6 +267,18 @@ class Guard:
 
     _prev_ep: dict | None = None
     record_episodes = True  # off for replays, so a test run never teaches her anything
+
+    def _context(self) -> str:
+        """The turn just before, if it was recent: a follow-up ("the number is 9 6...") is about it."""
+        prev = self._prev_ep
+        try:
+            from datetime import datetime
+
+            if prev and time.time() - datetime.fromisoformat(prev["time"]).timestamp() < 600:
+                return f"{prev.get('request', '')} {prev.get('reply', '')}"
+        except (KeyError, ValueError):
+            pass
+        return ""
 
     def _episode(self, text: str, res: TurnResult, lesson_ids: list, skill_slugs: list) -> None:
         """Record this turn; learn from the one before if this one corrects, repeats or follows a failure of it."""

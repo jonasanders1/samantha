@@ -37,11 +37,26 @@ CORRECTION = re.compile(
 GAVE_UP = re.compile(r"\b(sorry|couldn'?t|could not|can'?t|cannot|wasn'?t able|unable|didn'?t work|failed|"
                      r"beklager|klarte ikke|får ikke)\b", re.I)
 STOP_WORDS = {"the", "and", "for", "you", "can", "please", "with", "that", "this", "what", "from", "into", "som",
-              "det", "jeg", "meg", "kan", "til", "med", "and", "now", "just", "samantha", "hey"}
+              "det", "jeg", "meg", "kan", "til", "med", "now", "just", "samantha", "jarvis", "hey", "could", "would",
+              "will", "some", "about", "like", "want", "need", "get", "make", "also", "then", "there", "it's", "i'm",
+              "okay", "yeah", "yes", "new", "check", "one", "your", "my", "me", "have", "has", "was", "are", "not",
+              "don't", "but", "all", "any", "out", "how", "why", "when", "where", "who", "its", "his", "her",
+              "user", "ask", "asks", "asked", "say", "tell", "before", "after", "first", "instead", "never",
+              "always", "don", "didn", "isn", "doesn", "they", "them", "their", "here", "let", "let's", "lets",
+              "og", "det", "den", "har", "ikke", "hva", "kan", "skal", "vil"}
+
+
+def _stem(w: str) -> str:
+    for end in ("ing", "ed", "es", "s"):
+        if len(w) > len(end) + 3 and w.endswith(end):
+            return w[: -len(end)]
+    return w
 
 
 def words(s: str) -> set[str]:
-    return {w for w in re.findall(r"[a-zæøå0-9]+", (s or "").lower()) if len(w) > 2 and w not in STOP_WORDS}
+    """The words that carry meaning, lightly stemmed (timers -> timer, sending -> send)."""
+    return {_stem(w) for w in re.findall(r"[a-zæøå0-9']+", (s or "").lower())
+            if len(w) > 2 and w not in STOP_WORDS and w.strip("'") not in STOP_WORDS}
 
 
 def overlap(a: str | set, b: str | set) -> float:

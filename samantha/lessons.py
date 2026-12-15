@@ -233,19 +233,25 @@ def _same_topic(when: str, x: dict) -> bool:
     return not when or not x.get("when") or episodes.overlap(when, x["when"]) >= 0.34
 
 
-def match(request: str, k: int = MAX_IN_PROMPT) -> list[dict]:
-    """The active lessons that fit this request, best first."""
+def match(request: str, context: str = "", k: int = MAX_IN_PROMPT) -> list[dict]:
+    """The active lessons that fit this request, best first. context (the turn just before: what was asked and
+    said) counts half, so a follow-up like "the number is 9 6..." still finds the lesson about sending messages.
+    A lesson's "when" words count double its text's."""
     if not ENABLED[0]:
         return []
-    want = episodes.words(request)
-    if not want:
+    want, around = episodes.words(request), episodes.words(context) - episodes.words(request)
+    if not want and not around:
         return []
     scored = []
     for x in active():
-        keys = episodes.words(f"{x.get('when', '')} {x.get('text', '')}")
-        hits = len(want & keys)
-        if hits >= 2 or (hits and len(want) <= 3):
-            scored.append((hits + 0.1 * x.get("confirmed", 0), x))
+        when, text = episodes.words(x.get("when", "")), episodes.words(x.get("text", ""))
+
+        def weight(w):
+            return 2.0 if w in when else 1.0 if w in text else 0.0
+        score = sum(weight(w) for w in want) + 0.5 * sum(weight(w) for w in around)
+        shared = {w for w in want | around if weight(w)}
+        if score >= 2.0 and len(shared) >= 2:  # one common word ("open") is not enough
+            scored.append((score + 0.1 * x.get("confirmed", 0), x))
     scored.sort(key=lambda s: -s[0])
     return [x for _, x in scored[:k]]
 
@@ -384,6 +390,28 @@ def after_turn(cur: dict, prev: dict | None, ask=None) -> threading.Thread | Non
     return t
 
 
+def learn_from_history(days: float = 365, ask=None, log=print) -> dict:
+    """Go through past episodes once and learn from every miss that has a follow-up (a fresh start, or after a
+    backfill). Sequential, one small model call per miss. Returns counts per result."""
+    eps = episodes.load(days)
+    counts: dict[str, int] = {}
+    for prev, cur in zip(eps, eps[1:]):
+        why = needs_reflection(prev, cur)
+        if not why:
+            continue
+        try:
+            r = reflect(prev, cur, why, ask=ask)
+            status = r["lesson"][0] if r["lesson"] else "nothing to learn"
+            log(f"[{why}] {prev.get('request', '')[:60]!r} -> {status}"
+                + (f": {r['lesson'][1]['text']}" if r["lesson"] and r["lesson"][1] else ""))
+        except Exception as e:  # noqa: BLE001
+            status = "error"
+            log(f"[{why}] {prev.get('request', '')[:60]!r} -> error {e!r}"[:200])
+        counts[status] = counts.get(status, 0) + 1
+    measure()
+    return counts
+
+
 # --- replay cases ----------------------------------------------------------------------------------------------
 
 def add_replay_case(prev: dict, cur: dict, lesson: dict | None) -> None:
@@ -391,7 +419,8 @@ def add_replay_case(prev: dict, cur: dict, lesson: dict | None) -> None:
         d = profile.path("replay")
         d.mkdir(parents=True, exist_ok=True)
         with (d / "cases.jsonl").open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"time": _now(), "request": prev.get("request", ""), "bad_reply": prev.get("reply", ""),
+            fh.write(json.dumps({"time": _now(), "episode": prev.get("id", ""), "request": prev.get("request", ""),
+                                 "bad_reply": prev.get("reply", ""),
                                  "follow_up": cur.get("request", ""), "lesson": (lesson or {}).get("text", "")},
                                 ensure_ascii=False) + "\n")
     except OSError:

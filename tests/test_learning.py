@@ -227,3 +227,12 @@ def test_replay_asks_again_and_judges():
                           judge=lambda u: '{"fixed": true, "why": "right profile"}')
     assert rows == [{"request": "open linear", "reply": "Opened Linear in your Acme profile.", "fixed": True,
                      "why": "right profile"}]
+
+
+def test_a_follow_up_finds_lessons_through_the_turn_before():
+    lessons.add("Read a typed phone number back in full before sending a WhatsApp message", "whatsapp message number")
+    lessons.add("Open Instagram in the personal Chrome profile", "opening instagram in chrome")
+    assert lessons.match("okay, the digits are nine six") == []
+    got = lessons.match("okay, the digits are nine six", context="send a whatsapp message to my brother")
+    assert [x["text"][:20] for x in got] == ["Read a typed phone n"]
+    assert lessons.match("open linear") == []  # one shared word ("open") is not enough
