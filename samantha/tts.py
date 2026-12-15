@@ -4,8 +4,11 @@ Two threads form a small pipeline: one turns sentences into audio while the
 other plays the previous sentence, so speech starts after the first sentence
 instead of after the whole reply.
 
-If Kokoro can't be loaded, the built-in macOS `say` command is used instead,
-so Samantha still talks.
+Engines: kokoro, mlx (any mlx-audio model, such as Chatterbox), and system: a macOS voice you downloaded in
+System Settings > Accessibility > Spoken Content > System Voice > Manage Voices, such as "Evan (Enhanced)".
+The system engine renders each sentence with `say -o` and plays it through the same player, so interrupting,
+the live window and echo cancelling work as with the other voices. If a voice can't be loaded, the built-in
+macOS `say` command is used instead, so Samantha still talks.
 
 Playback runs in a separate process (samantha/player.py: one output stream that stays open) rather than a
 sounddevice callback in this process: the speech models and echo cancelling run Python code here, and a starved
@@ -57,6 +60,15 @@ class Speaker:
         threading.Thread(target=self._play_loop, daemon=True).start()
 
     def load(self) -> None:
+        if self.engine == "system":
+            self.sample_rate = SYSTEM_RATE
+            if not voice_installed(self.cfg.get("voice")):
+                print(f"[tts] macOS voice {self.cfg.get('voice')!r} isn't installed. Download it in System Settings >"
+                      " Accessibility > Spoken Content > System Voice > Manage Voices. Using the default voice.")
+                self.engine = "say"
+            elif self.cfg.get("continuous", True):
+                self._start_player()
+            return
         if self.engine not in ("kokoro", "mlx"):
             return
         try:
@@ -183,6 +195,8 @@ class Speaker:
         return args
 
     def _synth(self, text: str) -> np.ndarray:
+        if self.engine == "system":
+            return system_synth(text, self.cfg.get("voice"), self.cfg.get("rate"), self._tmpdir)
         chunks = [
             np.asarray(r.audio, dtype=np.float32)
             for r in self.model.generate(**self._gen_args(text))
@@ -194,7 +208,7 @@ class Speaker:
             gen, text = self._text_q.get()
             audio = None
             if gen == self._gen:
-                if self.engine in ("kokoro", "mlx") and self.model is not None:
+                if self.engine == "system" or (self.engine in ("kokoro", "mlx") and self.model is not None):
                     try:
                         audio = self._synth(text)
                     except Exception as e:  # pragma: no cover
@@ -255,6 +269,63 @@ class Speaker:
                 print(f"[tts] playback failed: {e}")
             finally:
                 self._done()
+
+
+SYSTEM_RATE = 24000
+
+
+def say_args(text: str, voice: str | None, rate, out: str) -> list[str]:
+    """`say` writing 16-bit mono WAV at SYSTEM_RATE; voice like "Evan (Enhanced)", rate in words per minute."""
+    cmd = ["say", "-o", out, f"--data-format=LEI16@{SYSTEM_RATE}"]
+    if voice:
+        cmd += ["-v", str(voice)]
+    if rate:
+        cmd += ["-r", str(int(rate))]
+    return cmd + ["--", text]
+
+
+def read_wav(path: str) -> np.ndarray:
+    with wave.open(path, "rb") as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32767
+        return x.reshape(-1, w.getnchannels()).mean(axis=1) if w.getnchannels() > 1 else x
+
+
+def system_synth(text: str, voice: str | None, rate, tmpdir: str) -> np.ndarray:
+    fd, path = tempfile.mkstemp(suffix=".wav", dir=tmpdir)
+    os.close(fd)
+    try:
+        subprocess.run(say_args(text, voice, rate, path), check=True, capture_output=True, timeout=60)
+        return read_wav(path)
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def voice_installed(voice: str | None, ids: list[str] | None = None) -> bool:
+    """Is this macOS voice downloaded? `say` quietly uses the default voice for a missing one, so ask AppKit.
+    "Evan (Enhanced)" matches an id with both "evan" and "enhanced" in it; a plain name or an id also works."""
+    import re
+
+    if not voice:
+        return True
+    if ids is None:
+        try:
+            from AppKit import NSSpeechSynthesizer
+
+            ids = [str(v) for v in NSSpeechSynthesizer.availableVoices()]
+        except Exception:  # pragma: no cover - no AppKit: trust the setting
+            return True
+    m = re.fullmatch(r"\s*(.+?)\s*\((enhanced|premium)\)\s*", str(voice), re.I)
+    name, quality = (m.group(1), m.group(2)) if m else (str(voice).strip(), "")
+    for vid in ids:
+        if vid.lower() == name.lower():
+            return True
+        parts = vid.lower().split(".")
+        if name.lower() in parts and (quality.lower() in parts if quality else True):
+            return True
+    return False
 
 
 def _silence_model_prints(model) -> None:

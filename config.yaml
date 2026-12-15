@@ -76,9 +76,11 @@ stt:
   duck_level: 0.3                 # fraction of the volume while ducked
 
 tts:
-  engine: mlx                     # kokoro | mlx (any mlx-audio model) | say (macOS built-in voice)
+  engine: mlx                     # kokoro | mlx (any mlx-audio model) | system (a downloaded macOS voice) | say (plain macOS voice)
   model: mlx-community/chatterbox-turbo-8bit   # your pick (2026-12-12). Kokoro: engine kokoro, model mlx-community/Kokoro-82M-bf16
   voice: null                     # Chatterbox's built-in voice (the one in the sample)
+  # system voice: engine system, voice "Evan (Enhanced)" (download it in System Settings > Accessibility >
+  #   Spoken Content > System Voice > Manage Voices), rate: words per minute (optional, about 180-200)
   clause_split_words: 4           # mlx voices: speak long sentences clause by clause so the first sound comes sooner (0 = off)
   # kokoro only:
   lang_code: b
