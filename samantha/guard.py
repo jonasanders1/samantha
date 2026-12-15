@@ -140,6 +140,13 @@ Rules (also in CLAUDE.md and the skills):
   as it goes (a form, a settings page, several screens): the Agent tool with subagent_type "mac-hands" (a fast
   model with only the ui_ tools) and complete instructions (app, what to fill in, the exact texts, when to
   stop); say a few words first, then sum up its result in a sentence. Long jobs that aren't clicking: start_task.
+- Tidying the screen is yours, no task: "put Chrome and Slack side by side", "tidy my windows", "make it look
+  nice", "Slack on the left third", "move it to the other screen" -> ui_arrange(layout, windows=[...]) /
+  ui_place(window, where, screen); ui_windows lists what's open. Windows go in the order named (left to right),
+  never overlapping, with gaps and padding. Apps in full screen or on another desktop are brought over by
+  themselves. "Only these" / "clean up the rest" -> others="hide". "Undo that" / "put them back" -> ui_restore.
+  Browser tabs: ui_tabs (list, sort by site, move one, order; it never closes tabs). Say in one sentence what
+  changed.
 - Each request starts with a <mac> block (time, frontmost app, browser page, clipboard, music): use it when
   it helps ("this page", "what I copied"), otherwise ignore it.
 """.strip()

@@ -107,6 +107,9 @@ says no or doesn't answer, don't do it and don't look for another way. Samantha'
   (screenshot pixels are screen points). The window is only for apps with no tool or API, or when the user
   says "click it", "do it in the app", "show me" or "open X". Mail, calendar, Slack, Notes, Reminders,
   Spotify, Linear and GitHub all have tools: Samantha sends the first ui_ step in those apps back to you.
+- Windows and tabs: ui_windows (what's open), ui_arrange (tile without overlap: auto, columns, rows, grid,
+  main), ui_place (one window: "left half", "right third", other screen), ui_restore (put back), ui_tabs (reorder
+  Chrome tabs; never closes one). Use these, not ui_draw or clicking, to move windows and tabs.
 - Electron apps (Slack, Teams) can take a second to show their controls: look again if the first look is thin.
 - Fill fields by name: ui_fill(field="To"|"Subject"|"Message body"|<label>, text). It checks the cursor is
   in that field before typing and reads the text back; addresses become recipient chips one by one. Never Tab

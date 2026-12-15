@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import Any, Callable
 
 from . import hidden, profile
@@ -475,7 +476,86 @@ def ui_tools() -> list:
         return _text(res)
 
     return [ui_open, ui_look, ui_do, ui_fill, ui_click, ui_set, ui_focus, ui_type, ui_key, ui_menu, ui_scroll,
-            ui_click_xy, ui_draw, ui_mode]
+            ui_click_xy, ui_draw, ui_mode] + layout_tools()
+
+
+def layout_tools() -> list:
+    """Tidy the screen: list windows, tile them without overlap, place one, put them back; reorder browser tabs;
+    the camera hand mode (samantha.windows, samantha.tabs, samantha.hands)."""
+    import asyncio
+
+    from claude_agent_sdk import tool
+
+    from . import tabs, windows
+
+    async def run(fn, *a, **k) -> dict:
+        try:
+            return _text(await asyncio.to_thread(fn, *a, **k))
+        except Exception as e:  # noqa: BLE001
+            return _text(f"Error: {e}")
+
+    S = {"type": "string"}
+    strs = {"type": "array", "items": {"type": ["string", "integer"]}}
+
+    @tool("ui_windows", "List the app windows on screen now (front to back, numbered), each one's app, title, "
+          "size, place and screen, the screens' usable sizes, and whether any overlap. Use before arranging when "
+          "you need to know what's open.", {"type": "object", "properties": {}})
+    async def ui_windows(a):
+        return await run(windows.describe)
+
+    @tool("ui_arrange", "Tidy windows so they don't overlap and look neat. layout: auto (1 full, 2 side by side, "
+          "3 one big + two stacked, 4+ grid), columns (side by side), rows, grid, main (the first big on the "
+          "left, the rest stacked on the right; ratio = its width share, default 0.6), full, center, cascade. "
+          "windows: what to arrange, in order left to right / top to bottom: numbers from ui_windows, app names "
+          "('Chrome', 'Slack') or title words; the same app twice = two of its windows; 'all Chrome' = every "
+          "Chrome window. Empty = every window on that screen. screen: main, other, external, a number or name. "
+          "others: leave (default) | hide (hide every other app: 'only these on screen', 'clean up the rest') | "
+          "minimize. gap: points between windows (default 10). ui_restore puts them back.",
+          {"type": "object", "properties": {"layout": S, "windows": strs, "screen": S, "others": S,
+                                            "ratio": {"type": "number"}, "gap": {"type": "number"}}})
+    async def ui_arrange(a):
+        w = a.get("windows")
+        if isinstance(w, str):
+            w = [p.strip() for p in re.split(r",| and ", w) if p.strip()]
+        return await run(windows.arrange, a.get("layout") or "auto", w or None, a.get("screen") or None,
+                         float(a.get("gap") if a.get("gap") is not None else windows.GAP),
+                         float(a.get("ratio") or 0.6), a.get("others") or "leave")
+
+    @tool("ui_place", "Put one window somewhere: where = left half, right half, left third, right two thirds, "
+          "middle third, top half, bottom half, top left (a quarter), center, full; or [x, y, w, h] fractions of "
+          "the screen. window: a number from ui_windows, an app name or title words (default: the front window). "
+          "screen: other / external / main / a number to move it to that display (no where = the same place "
+          "there).", {"type": "object", "properties": {
+              "window": {"type": ["string", "integer"]}, "where": {"type": ["string", "array"]}, "screen": S}})
+    async def ui_place(a):
+        return await run(windows.place, a.get("window"), a.get("where"), a.get("screen") or None)
+
+    @tool("ui_restore", "Put the windows of the last ui_arrange / ui_place back where they were ('undo that', "
+          "'put them back').", {"type": "object", "properties": {}})
+    async def ui_restore(a):
+        return await run(windows.restore)
+
+    @tool("ui_tabs", "Browser tabs in Chrome (also Brave, Edge): reorder them, never closes any. action: list "
+          "(the tabs per window, numbered) | sort (by: site (default; same site together, first tab stays first), "
+          "title, url, site_az) | move (tab: number or title/site words; to: a position, first, last, 'after "
+          "<tab>', 'before <tab>', 'new window') | order (tabs: the tabs to put first, in that "
+          "order). window: 1 = front (default), a number, or a word from one of its tabs. app: default Google "
+          "Chrome.", {"type": "object", "properties": {
+              "action": {"type": "string", "enum": ["list", "sort", "move", "order"]}, "app": S,
+              "window": {"type": ["string", "integer"]}, "tab": {"type": ["string", "integer"]},
+              "to": {"type": ["string", "integer"]}, "by": S, "tabs": strs}, "required": ["action"]})
+    async def ui_tabs(a):
+        act = a.get("action") or "list"
+        app, win = a.get("app") or None, a.get("window")
+        if act == "sort":
+            return await run(tabs.sort, app, win, a.get("by") or "site")
+        if act == "move":
+            return await run(tabs.move, app, a.get("tab"), a.get("to"), win)
+        if act == "order":
+            return await run(tabs.order, app, win, a.get("tabs") or [])
+        return await run(tabs.describe, app, win)
+
+    return [ui_windows, ui_arrange, ui_place, ui_restore, ui_tabs]
 
 
 class _ToolHost:
