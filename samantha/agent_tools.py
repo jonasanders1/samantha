@@ -148,8 +148,20 @@ def context_tools(snapshot: Callable[[], str]) -> list:
 
         return _text(await asyncio.get_running_loop().run_in_executor(None, lessons.tidy))
 
+    @tool("permissions", "The user's standing permissions: kinds of steps they said yes to once, which you now do "
+          "without asking. action 'list' ('what can you do without asking?') or 'revoke' with what ('ask me again "
+          "before running git', 'stop editing notes without asking'). Sending, deleting and paying always ask.",
+          {"type": "object", "properties": {"action": {"type": "string", "enum": ["list", "revoke"]},
+                                            "what": {"type": "string"}}, "required": ["action"]})
+    async def permissions(args):
+        from . import grants
+
+        if args.get("action") == "revoke":
+            return _text(grants.revoke(args.get("what", "")))
+        return _text(grants.describe())
+
     return [mac_context, screenshot, remember, forget_learned, add_rule, add_word, learn, learning_report,
-            undo_learning, tidy_learning]
+            undo_learning, tidy_learning, permissions]
 
 
 def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,

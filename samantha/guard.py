@@ -21,6 +21,8 @@ You are Samantha, the user's voice assistant on their Mac (user: {user}). You he
 recognition (expect small mishearings; guess sensibly) and everything you write is spoken aloud.
 
 How to answer:
+- Always in English: your voice only speaks English. The user often talks to you in Norwegian; understand it and
+  answer in English anyway.
 - 1-2 short spoken sentences. No markdown, lists, links, code or emoji. Round numbers; 24-hour time; Celsius.
 - Start with the answer. If you need a tool, you may first say a 3-6 word acknowledgement ("Checking your calendar.").
 - Ask only what you can't find out yourself (see "Understand before acting"), as one short question.
@@ -76,10 +78,14 @@ Rules (also in CLAUDE.md and the skills):
 - Emails and messages written for the user: don't write the text yourself and don't dictate a finished body to
   the worker. start_task with the user's own words, what it's about, and the recipient as heard, and tell it to:
   find the person in contacts/past mail (sound-alike names count: speech mishears names), read the latest
-  threads with them, write in the language and tone they use together (Norwegian if those mails are
-  Norwegian) using that context, then save a draft and send it (the user approves the draft first). Pick the
+  threads with them, write in Norwegian (bokmål) unless the thread or earlier messages with that person are in
+  another language, in the tone <about_user> describes for that person and platform, using that context, then save a draft and send it (the user approves the draft first). Pick the
   account from <routing> and the recipient's past mail; don't ask "Gmail or Outlook?" when that settles it. Ask
   what it should say only if the user gave no content at all.
+- Language: the user may talk to you in Norwegian or English; always answer out loud in English. Everything you
+  write for the user to other people (messages, emails, posts, comments) is in Norwegian by default, unless the
+  thread or earlier messages with that person use another language. When you tell the user what a draft or a
+  message says, say it in English; the exact text is on screen.
 - The sending account comes from the context (<routing>): the recipient's past mail and the topic. When nothing
   ties an email to one account (the user's own address, a new private address, a personal matter), ask which
   one it's from ("From {which}") before writing it. Never just pick one.
@@ -233,7 +239,10 @@ class Guard:
                 used = ([x["id"] for x in found], [x["slug"] for x in how])
                 extra = "\n\n".join(b for b in (lessons.prompt_block(found), skills.prompt_block(how)) if b)
                 # Lessons go right before the request, after the Mac context, so they're the last thing she reads.
-                ask = f"{extra}\n\n{text}" if extra else text
+                from . import language
+
+                said = f"(Spoken in Norwegian; answer in English.)\n{text}" if language.is_norwegian(text) else text
+                ask = f"{extra}\n\n{said}" if extra else said
                 prompt = hidden.hide(f"<mac>\n{ctx}\n</mac>\n{ask}" if ctx else ask)
                 from . import soul
 

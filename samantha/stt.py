@@ -172,6 +172,16 @@ class Listener:
         self.model = from_pretrained(self.cfg["model"])
         # Warm up the Metal kernels with half a second of silence.
         self.transcribe(np.zeros(SAMPLE_RATE // 2, dtype=np.float32))
+        if self.cfg.get("norwegian_model"):
+            threading.Thread(target=self._load_norwegian_quietly, daemon=True, name="stt-no").start()
+
+    def _load_norwegian_quietly(self) -> None:
+        try:
+            with self._stt_lock:
+                self.load_norwegian()
+            print(f"[stt] Norwegian model ready: {self.cfg['norwegian_model']}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"[stt] Norwegian model not loaded: {e!r}"[:200], flush=True)
 
     def record(self, on_start=None, abort=None, idle_s: float | None = None, on_wake=None,
                wake_level: float = 0.5, conversational: bool = False) -> tuple[np.ndarray, dict]:
@@ -381,17 +391,67 @@ class Listener:
         # Must stay float32: get_logmel views the complex STFT as the input
         # dtype, so bfloat16 input doubles the frequency bins (514 instead of
         # 257) and the filterbank matmul fails. Parakeet's own loader uses float32.
-        parts = []
+        parts, conf = [], []
         for piece in split_long(audio):  # long toggle recordings: ~45 s pieces cut at quiet moments
             if len(piece) < SAMPLE_RATE // 4:
                 continue
             x = mx.array(piece.astype(np.float32))
             mel = get_logmel(x, self.model.preprocessor_config)
-            parts.append(self.model.generate(mel)[0].text.strip())
+            r = self.model.generate(mel)[0]
+            parts.append(r.text.strip())
+            conf += [t.confidence for s in r.sentences for t in s.tokens if getattr(t, "confidence", None) is not None]
+        self.last_language, self.last_confidence = "en", (sum(conf) / len(conf) if conf else None)
+        norsk = self._norwegian(audio, self.last_confidence)
+        if norsk:
+            self.last_language = "no"
+            print(f"[stt] Norwegian (Parakeet confidence {self.last_confidence:.2f})", flush=True)
+            return norsk
         from . import cleanup, vocabulary
 
         text = vocabulary.correct(" ".join(p for p in parts if p).strip())
         return cleanup.clean(text) if self.cfg.get("cleanup", True) else text
+
+    # --- Norwegian ------------------------------------------------------------------------------------------------
+    # Parakeet is English only: on Norwegian speech it writes made-up English with low confidence (0.74-0.88 on
+    # the test clips, against 0.99 for English). Below stt.norwegian_below, NB-Whisper (the National Library's
+    # Norwegian Whisper) hears it again; its text is kept if it reads as Norwegian. NB-Whisper turns English
+    # into Norwegian, so it never runs on confident English.
+    norwegian_model = None
+    last_language = "en"
+    last_confidence: float | None = None
+
+    def _norwegian(self, audio: np.ndarray, confidence: float | None) -> str | None:
+        name = self.cfg.get("norwegian_model")
+        if not name or confidence is None or confidence >= float(self.cfg.get("norwegian_below", 0.93)):
+            return None
+        try:
+            if self.norwegian_model is None:
+                self.load_norwegian()
+            from . import language, vocabulary
+
+            hint = ", ".join(sorted(vocabulary.load())[:40])  # names it should spell right (Fiken, Linear...)
+            r = self.norwegian_model.generate(audio.astype(np.float32), language="no", return_timestamps=False,
+                                              initial_prompt=hint or None, verbose=None)
+            text = (r.text or "").strip()
+            return text if text and language.is_norwegian(text) else None
+        except Exception as e:  # noqa: BLE001 - fall back to the English transcript
+            print(f"[stt] Norwegian model failed: {e!r}"[:200], flush=True)
+            return None
+
+    def load_norwegian(self) -> None:
+        """Load NB-Whisper (about 1 GB) and warm it up. Called in the background at start."""
+        name = self.cfg.get("norwegian_model")
+        if not name or self.norwegian_model is not None:
+            return
+        import warnings
+
+        from mlx_audio.stt import load as load_stt
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            m = load_stt(name)
+            m.generate(np.zeros(SAMPLE_RATE // 2, dtype=np.float32), language="no", return_timestamps=False)
+        self.norwegian_model = m
 
     def transcribe_start(self, audio: np.ndarray, seconds: float = 2.5) -> str:
         """Transcribe only the first seconds: enough to hear "Samantha, ..." at the start, cheap for background talk."""

@@ -220,6 +220,18 @@ she can read a one-time code aloud, since speech is local. Screenshots are not f
 After a personal conversation she notes lasting facts about you in `me/facts.md` in her home folder
 (`samantha/learn.py`, Haiku through your Claude Code login). Menu > Privacy turns either off and opens the file.
 
+## Norwegian, permissions, tone of voice
+
+- Talk to her in Norwegian or English, no switch. Parakeet (English) transcribes first; when it isn't sure it
+  heard English (mean confidence under `stt.norwegian_below`), NB-Whisper (`stt.norwegian_model`, the National
+  Library's Norwegian Whisper) listens again, about half a second more. She always answers in English.
+- What she writes for you to other people is Norwegian unless the thread uses another language, in the tone
+  `me/tone-of-voice.md` describes for that person and platform. When she reads a Norwegian draft back before
+  sending, she says it in English (`samantha/language.py`); the exact text is on screen.
+- A yes is remembered for that kind of step in `rules/permissions.yaml` (`samantha/grants.py`), across
+  sessions and restarts. Sending, deleting and paying always ask. "What can you do without asking?" lists
+  them; "ask me again before X" takes one back.
+
 ## She learns from her mistakes
 
 Every request is an episode (`data/episodes/`). How it went is read from what you do next: you stop her

@@ -61,6 +61,8 @@ llm:                              # v1 only (brain: local)
 
 stt:
   model: mlx-community/parakeet-tdt-0.6b-v2   # English-only; v3 (multilingual) measured slightly worse in English (2026-12-13)
+  norwegian_model: NbAiLab/nb-whisper-small  # Norwegian speech: used when Parakeet isn't sure it heard English (null = off)
+  norwegian_below: 0.93           # Parakeet's mean confidence under this -> listen again in Norwegian
   vad_threshold: 0.5              # Silero speech probability
   sensitivity: 2                  # mic sensitivity 1-5 or auto (menu slider): 2 = normal, 5 = close voice only
   silence_ms: 700                 # stop recording after this much silence

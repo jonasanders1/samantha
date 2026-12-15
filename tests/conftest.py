@@ -77,3 +77,21 @@ def no_real_learning(monkeypatch):
 
     monkeypatch.setattr(lessons, "_ask", refuse)
     monkeypatch.setattr(lessons, "COMMIT", [False])
+
+
+@pytest.fixture(autouse=True)
+def fresh_permissions(monkeypatch, tmp_path):
+    """Each test starts with no standing permissions (a yes in one test must not carry into the next)."""
+    from samantha import grants, profile
+
+    real = profile.path
+    monkeypatch.setattr(profile, "path", lambda k: tmp_path / "permissions.yaml" if k == "permissions" else real(k))
+    monkeypatch.setattr(grants, "COMMIT", [False])
+
+
+@pytest.fixture(autouse=True)
+def no_real_translation(monkeypatch):
+    """Read-backs of Norwegian drafts never call a model in tests."""
+    from samantha import language
+
+    monkeypatch.setattr(language, "to_english", lambda text: None)

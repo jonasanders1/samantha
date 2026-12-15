@@ -37,7 +37,7 @@ PATHS = {
     "readme": "README.md", "layout": "layout.yaml",
     "profile": "me/profile.yaml", "memory": "me/memory.md", "facts": "me/facts.md", "facts_held": "me/facts.held.md",
     "contexts": "contexts", "people": "people/people.yaml",
-    "routing": "rules/routing.md", "rules": "rules/rules.md", "learned": "rules/learned.md",
+    "routing": "rules/routing.md", "rules": "rules/rules.md", "learned": "rules/learned.md", "permissions": "rules/permissions.yaml",
     "vocabulary": "vocabulary/words.yaml", "vocabulary_auto": "vocabulary/auto.yaml",
     "learning": "learning", "lessons": "learning/lessons.jsonl", "journal": "learning/journal.jsonl",
     "skills": "learning/skills", "review": "learning/review.md",

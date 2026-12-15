@@ -1,5 +1,15 @@
 # Changes
 
+## Norwegian speech, remembered permissions, tone of voice (2026-12-15)
+
+- Norwegian speech in, English voice out: low-confidence Parakeet transcripts are heard again by NB-Whisper
+  small (tested: 6 of 6 Norwegian clips right, English untouched, +0.5 s only for Norwegian). Vocabulary
+  words are passed as a hint, so names like Linear and Fiken come out right.
+- Drafts default to Norwegian unless the thread says otherwise; Norwegian drafts are read back in English.
+- Standing permissions (`grants.py`, `rules/permissions.yaml`, voice tool `permissions`): sending, deleting
+  and paying always ask; any other yes is kept.
+- `me/tone-of-voice.md` (personal folder) is read with the other notes about the user.
+
 ## She learns from her mistakes, and the owner's folder gets a layout that can grow (2026-12-15)
 
 - Layout 2 of the home folder (`samantha/profile.py`): `me/`, `contexts/<area>/`, `people/`, `rules/`,

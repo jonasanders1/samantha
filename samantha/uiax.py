@@ -669,7 +669,9 @@ def spoken_send(app: str, filled: str, verb: str = "Send") -> str:
     if subj:
         q += f' Subject: "{subj}".'
     if body:
-        q += f' It says: "{body}"'
+        from .language import spoken
+
+        q += f" It's {spoken(body)}"
     return q
 
 

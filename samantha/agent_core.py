@@ -27,7 +27,7 @@ SAMANTHA_AUTO = {
     "open_app", "open_url", "search_web", "set_volume", "toggle_dark_mode", "create_note", "spotify_control",
     "spotify_play_uri", "open_note", "open_file", "run_shortcut", "get_time_or_date", "get_battery", "set_timer", "cancel_timer", "list_claude_sessions",
     "start_task", "rename_task", "list_tasks", "task_status", "cancel_task", "message_task", "mac_context", "screenshot",
-    "remember", "forget_learned", "add_word", "learn", "learning_report", "undo_learning", "tidy_learning", "read_note", "quit_app", "edit_note", "garmin",
+    "remember", "forget_learned", "add_word", "learn", "learning_report", "undo_learning", "tidy_learning", "permissions", "read_note", "quit_app", "edit_note", "garmin",
     "imap_mail_find_person", "imap_mail_recent", "imap_mail_draft", "mac_calendar_events",  # reading the IMAP mail and saving drafts
 }
 # Other apps' tools (calendar, notes, Spotify, Linear...) run without asking unless they send, delete or cost money.
@@ -338,7 +338,9 @@ def readback(tool_name: str, tool_input: dict, who: str = "") -> str:
     prefix = f"{who}: " if who else ""
     to = f" to {_speakable_target(target)}" if target else ""
     subj = f', subject "{subject}"' if subject else ""
-    return f'{prefix}Send on {service}{to}{subj}, word for word: "{body}". Should I send it?'
+    from .language import spoken
+
+    return f'{prefix}Send on {service}{to}{subj}, {spoken(body)}. Should I send it?'
 
 
 @dataclass
@@ -499,14 +501,22 @@ class Gate:
         if self.dry_run:
             self.log.append((tool_name, "denied (dry run)"))
             return False, "Dry run: nothing may be changed right now."
+        from . import grants
+
+        # In a thread: reading a Norwegian draft back in English asks a small model (a second or two).
+        question = await asyncio.to_thread(self.question, tool_name, tool_input)
+        if grants.allowed(tool_name, tool_input, question):
+            self.log.append((tool_name, "covered by a standing yes"))
+            return True, "The user allowed this kind of step before (a standing permission)."
         if tool_name == "Bash" and self._retry_of_yes(str((tool_input or {}).get("command", ""))):
             self.log.append((tool_name, "covered (retry of a command the user said yes to)"))
             return True, "The user already said yes to this command; this is a retry of it."
-        ok = await asyncio.get_running_loop().run_in_executor(None, self.confirm, self.question(tool_name, tool_input))
+        ok = await asyncio.get_running_loop().run_in_executor(None, self.confirm, question)
         if ok and tool_name == "Bash":
             self._bash_yes = [x for x in self._bash_yes if time.monotonic() - x[0] < BASH_RETRY_S][-4:]
             self._bash_yes.append((time.monotonic(), str((tool_input or {}).get("command", ""))))
         if ok:
+            grants.remember(tool_name, tool_input, question, self.who)  # never for sends, deletes or money
             self._approved[key] = time.monotonic()
             scope = self.scope(tool_name, tool_input)
             if scope:
