@@ -29,7 +29,9 @@ corners and edges; closing the hand over its content is an ordinary press there 
 selects), never a move. The same goes for its top bar: a quick close and open on a tab, a tab's close button or
 a link is a click right there, and closing and moving drags whatever is there (a tab to reorder it, or the
 window by its title bar). A click stays a click: the pointer stops while the hand closes and opens, and for a
-moment after the press only a clear move starts a drag. Windows always move by a real title bar drag (mouse down, dragged, up), also a sliver's
+moment after the press only a clear move starts a drag. Two quick closes in a row are a double click, and on a file
+or folder in Finder or on the Desktop one quick close and open already is one, so it opens (never after a
+drag: holding closed and moving drags the file). Windows always move by a real title bar drag (mouse down, dragged, up), also a sliver's
 (from a spot on its title bar that drags, found through Accessibility), so dragging one to the screen's edge or
 a corner shows macOS's own tiling outlines and opening the hand there snaps it. At the edge the tiling wins: the
 keep-on-screen check waits a second and then only pulls a window back that really was left too far out.
@@ -112,6 +114,15 @@ PUSH_ZONE_X = 0.12       # picture widths from the left and right edges
 PUSH_ZONE_Y = 0.10       # ... and the top and bottom
 PUSH_SPEED = 0.6         # screen widths a second at the picture's very edge
 PICTURE_ASPECT = 0.75    # the camera picture is 4:3, so a picture unit up is 3/4 of one across
+# Clicks: a quick close and open is a click (clickState 1); a second one soon after on the same spot a double click
+# (clickState 2), with more time and room than a mouse gets, since a hand is slower. On a file or folder in
+# Finder or on the Desktop, which only open with a double click, one quick close and open already sends the
+# double click (down, up, down, up with clickState 2), so the item opens; never after a drag.
+HAND_DOUBLE_S = 1.0      # a second press within this long (or the system's double click time if longer) ...
+HAND_DOUBLE_PX = 12.0    # ... and this close counts as a double click
+OPEN_MAX_HOLD_S = 1.0    # a close held longer than this is a long press: it doesn't open the file
+FILE_VIEWS = {"ListView", "IconView", "ColumnView", "GalleryView"}   # Finder's file views (AXIdentifier)
+ITEM_ROLES = {"AXRow", "AXGroup"}                                     # a file or folder in them
 LOST_RELEASE_S = 0.4     # a pressed button is let go this long after the hand leaves the picture
 LOST_RESET_S = 0.3       # a hand that comes back after this long starts fresh (like lifting a mouse)
 IDLE_OFF_S = 180         # no hand for this long: the camera turns off
@@ -412,7 +423,7 @@ class Gesture:
         o = openness(pts) if pts else None
         if a is None or o is None:
             if self._last_seen is not None and now - self._last_seen > LOST_RELEASE_S and self.pressed:
-                out.append(self._up(now))
+                out.append(self._up(now) + ("lost",))   # let go because the hand is gone: not a click
             return out
         if self._last_seen is None or now - self._last_seen > LOST_RESET_S:
             self._reset_tracking()
@@ -675,6 +686,42 @@ class _GripUI:
         marker.hide_grip()
 
 
+def opens_on_double(bundle: str, chain: list) -> bool:
+    """Does a double click open what's under the pointer? chain: (role, subrole, identifier) of the element
+    there and its parents, innermost first. True for a file or folder in a Finder window (list, icon, column or
+    gallery view, not the sidebar or empty space) and an icon on the Desktop."""
+    if bundle != "com.apple.finder" or not chain:
+        return False
+    if any(sub == "AXDesktop" for _, sub, _ in chain):
+        return chain[0][1] != "AXDesktop"           # an icon (or its name), not the empty desktop
+    for i, (role, sub, ident) in enumerate(chain):
+        if ident in FILE_VIEWS:
+            return any(r in ITEM_ROLES for r, _, _ in chain[:i])   # an item inside the view, not its background
+    return False
+
+
+def _opens_on_double_at(x: float, y: float) -> bool:
+    """opens_on_double for what's on screen at (x, y), through an Accessibility hit test."""
+    from AppKit import NSRunningApplication
+
+    from . import windows as W
+
+    AS = W._ax()
+    err, el = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), x, y, None)[:2]
+    if err != 0 or el is None:
+        return False
+    err, pid = AS.AXUIElementGetPid(el, None)
+    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid) if err == 0 else None
+    bundle = str(app.bundleIdentifier() or "") if app is not None else ""
+    if bundle != "com.apple.finder":
+        return False
+    chain = []
+    while el is not None and len(chain) < 12:
+        chain.append((W._attr(el, "AXRole"), W._attr(el, "AXSubrole"), str(W._attr(el, "AXIdentifier") or "")))
+        el = W._attr(el, "AXParent")
+    return opens_on_double(bundle, chain)
+
+
 def _double_click_s() -> float:
     try:
         from AppKit import NSEvent
@@ -688,11 +735,16 @@ class HandMode:
     """The camera loop. start() and stop() from any thread; on_note(text) tells the user things out loud."""
 
     def __init__(self, on_note=None, post=_post, wins=_window_frames, resizer=None, ui=None,
+                 opener=_opens_on_double_at,
                  screens=_screen_rects):
         self.on_note = on_note or (lambda s: None)
         self.post = post
         self.wins_src = wins
         self.screens_src = screens
+        self.opener = opener                  # opener(x, y): does a double click open what's there (a file)?
+        self._open_here = False
+        self._opened = (0.0, 0.0, 0.0)        # when and where a file was just opened (time, x, y)
+        self._swallow = False                 # this press is the user's own second click of that: send nothing
         self._screens: list = []
         self._press_win = None                # the window a mouse press landed on (kept on screen after a drag)
         self._keep_due: tuple | None = None    # (window, when): check it's on screen once edge tiling is done
@@ -776,6 +828,7 @@ class HandMode:
         with self._lock:
             d, self._down = self._down, None
             self._resize, self._grip = None, None
+            self._swallow = False
             try:
                 self.ui.hide()
             except Exception:
@@ -975,11 +1028,27 @@ class HandMode:
                     return
             elif self._start_resize(x, y, now):
                 return
+        if self._swallow:          # the rest of a swallowed press: nothing goes out
+            if kind == "up":
+                self._swallow = False
+            if kind != "move":
+                return
+        if kind == "down":
+            t, ox, oy = self._opened
+            if now - t < max(_double_click_s(), HAND_DOUBLE_S) and math.hypot(x - ox, y - oy) < HAND_DOUBLE_PX:
+                # a second quick close on a file just opened: the user double clicked by habit, and the double
+                # click already went out. Another one would land on whatever is there now (inside the folder).
+                self._swallow, self._opened = True, (0.0, 0.0, 0.0)
+                return
         if kind == "down":
             self._keep_due = None   # pressed again: whatever comes next decides
             t, lx, ly = self._last_down
-            self._clicks = self._clicks + 1 if (now - t < _double_click_s() and
-                                                math.hypot(x - lx, y - ly) < 5) else 1
+            self._clicks = self._clicks + 1 if (now - t < max(_double_click_s(), HAND_DOUBLE_S) and
+                                                math.hypot(x - lx, y - ly) < HAND_DOUBLE_PX) else 1
+            try:   # looked at before the press changes anything (a selected row, a moved icon)
+                self._open_here = self._clicks == 1 and bool(self.opener(x, y))
+            except Exception:
+                self._open_here = False
             self._last_down = (now, x, y)
             self.post("move", x, y)
             self.post("down", x, y, self._clicks)
@@ -990,6 +1059,13 @@ class HandMode:
             if self._down is not None:
                 self._down = None
                 self.post("up", x, y, self._clicks or 1)
+                if (self._open_here and not self._dragged and len(ev) < 4
+                        and now - self._last_down[0] <= OPEN_MAX_HOLD_S):   # a file: the double click that opens it
+                    self.post("down", x, y, 2)
+                    self.post("up", x, y, 2)
+                    self._last_down = (0.0, 0.0, 0.0)       # a next press starts a new click, not a triple
+                    self._opened = (now, x, y)
+                self._open_here = False
                 if self._dragged and self._press_win is not None:
                     if at_edge(x, y, self._gesture.area):   # macOS may be tiling it: look once that's done
                         self._keep_due = (self._press_win, now + TILE_WAIT_S)

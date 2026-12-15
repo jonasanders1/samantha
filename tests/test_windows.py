@@ -351,7 +351,8 @@ class FakeMode(hands.HandMode):
         self.wins = list(wins)
         super().__init__(post=lambda kind, x, y, clicks=1: self.posted.append((kind, round(x), round(y), clicks)),
                          wins=lambda: list(self.wins), resizer=FakeResizer(), ui=FakeUI(),
-                         screens=lambda: [(0.0, 0.0, 1000.0, 1000.0)])
+                         screens=lambda: [(0.0, 0.0, 1000.0, 1000.0)], opener=lambda x, y: self.opens)
+        self.opens = False           # is a file (opened by a double click) under the pointer?
         self.session = object()     # "on" without a camera
         self._gesture = hands.Gesture((0, 0, 1000, 1000), pos=(500.0, 500.0), near=self._near)
 
@@ -695,3 +696,106 @@ def test_a_tab_on_a_slivers_top_bar_gets_the_click_where_the_pointer_is():
     presses = [p for p in m.posted if p[0] in ("down", "up")]
     assert presses == [("down", 950, 115, 1), ("up", 950, 115, 1)]
     assert m._resize is None and not m.resizer.applied
+
+
+# -- hand mode: opening files like a mouse (a double click where one is needed) -----------------------------------
+FINDER = "com.apple.finder"
+LIST_ROW = [("AXTextField", None, ""), ("AXCell", None, ""), ("AXRow", "AXOutlineRow", ""),
+            ("AXOutline", None, "ListView"), ("AXScrollArea", None, "_NS:188"), ("AXWindow", "AXStandardWindow", "")]
+ICON = [("AXImage", None, ""), ("AXGroup", None, ""), ("AXList", "AXSectionList", ""),
+        ("AXList", "AXCollectionList", "IconView"), ("AXScrollArea", None, "")]
+COLUMN = [("AXTextField", None, ""), ("AXGroup", None, ""), ("AXList", None, ""), ("AXScrollArea", None, ""),
+          ("AXBrowser", None, "ColumnView")]
+SIDEBAR = [("AXStaticText", None, ""), ("AXCell", None, ""), ("AXRow", "AXOutlineRow", ""),
+           ("AXOutline", None, "_NS:8"), ("AXScrollArea", None, "_NS:61")]
+EMPTY_ICONS = [("AXList", "AXSectionList", ""), ("AXList", "AXCollectionList", "IconView")]
+DESKTOP_ICON = [("AXImage", None, ""), ("AXGroup", "AXDesktop", ""), ("AXScrollArea", "AXDesktop", "")]
+DESKTOP = [("AXGroup", "AXDesktop", ""), ("AXScrollArea", "AXDesktop", "")]
+
+
+@pytest.mark.parametrize("bundle, chain, opens", [
+    (FINDER, LIST_ROW, True), (FINDER, ICON, True), (FINDER, COLUMN, True), (FINDER, DESKTOP_ICON, True),
+    (FINDER, SIDEBAR, False),           # the sidebar opens on a single click already
+    (FINDER, EMPTY_ICONS, False),       # empty space in a folder
+    (FINDER, DESKTOP, False),           # the empty desktop
+    (FINDER, [("AXButton", None, "")], False),
+    ("com.google.Chrome", LIST_ROW, False),   # other apps: a click stays a click
+    (FINDER, [], False),
+])
+def test_what_opens_with_a_double_click(bundle, chain, opens):
+    assert hands.opens_on_double(bundle, chain) is opens
+
+
+def clicks_posted(m):
+    return [(p[0], p[3]) for p in m.posted if p[0] in ("down", "up")]
+
+
+def test_one_quick_close_and_open_on_a_file_opens_it_with_a_real_double_click():
+    m = FakeMode()
+    m.opens = True
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 6)
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert clicks_posted(m) == [("down", 1), ("up", 1), ("down", 2), ("up", 2)]
+    assert len({(p[1], p[2]) for p in m.posted if p[0] in ("down", "up")}) == 1     # all on the file
+
+
+def test_elsewhere_a_quick_close_and_open_is_one_single_click():
+    m = FakeMode()
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 6)
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert clicks_posted(m) == [("down", 1), ("up", 1)]
+
+
+def test_two_quick_closes_in_a_row_are_a_double_click_at_hand_speed():
+    m = FakeMode()
+    m.frames(hand(0.5, 0.5, True), 6)
+    for _ in range(2):              # each close and open takes ~0.4 s: slower than a mouse, still a double click
+        m.frames(hand(0.5, 0.5, False), 6)
+        m.frames(hand(0.5, 0.5, True), 6)
+    assert clicks_posted(m) == [("down", 1), ("up", 1), ("down", 2), ("up", 2)]
+
+
+def test_a_double_click_on_a_file_by_hand_is_not_sent_twice():
+    """Two quick closes on a folder out of mouse habit: the first opens it, the second must not click (or open)
+    whatever now sits under the pointer inside it."""
+    m = FakeMode()
+    m.opens = True
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 6)
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 6)
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert clicks_posted(m) == [("down", 1), ("up", 1), ("down", 2), ("up", 2)]
+    m.frames(hand(0.5, 0.5, True), 40)    # later, a new close and open is a new click again
+    m.frames(hand(0.5, 0.5, False), 6)
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert clicks_posted(m)[4:] == [("down", 1), ("up", 1), ("down", 2), ("up", 2)]
+
+
+def test_dragging_a_file_never_opens_it():
+    m = FakeMode()
+    m.opens = True
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 18)
+    for i in range(20):
+        m.frames(hand(0.5 - i * 0.005, 0.5, False), 1)
+    m.frames(hand(0.4, 0.5, True), 6)
+    kinds = [p[0] for p in m.posted]
+    assert "drag" in kinds and clicks_posted(m) == [("down", 1), ("up", 1)]
+
+
+def test_a_long_press_or_a_lost_hand_on_a_file_does_not_open_it():
+    m = FakeMode()
+    m.opens = True
+    m.frames(hand(0.5, 0.5, True), 6)
+    m.frames(hand(0.5, 0.5, False), 45)   # held 1.5 s
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert clicks_posted(m) == [("down", 1), ("up", 1)]
+    m2 = FakeMode()
+    m2.opens = True
+    m2.frames(hand(0.5, 0.5, True), 6)
+    m2.frames(hand(0.5, 0.5, False), 6)
+    m2.frames(None, 20)                   # the hand left the picture while closed
+    assert clicks_posted(m2) == [("down", 1), ("up", 1)]
