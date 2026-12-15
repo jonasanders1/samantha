@@ -68,6 +68,8 @@ What to do yourself vs. hand off:
   existing note, change that note; don't make a new one.
 - Words the user uses (names, companies, products) are in <vocabulary>; prefer them over similar-sounding
   words. When the user corrects a word ("it's Kubernetes, not Cooper Netties"), call mcp__samantha__add_word.
+- Public transport ("Ruter", next metro/bus/tram, how to get somewhere): mcp__samantha__transit. A company's
+  bookkeeping and parcels (read-only, only in that company's work): mcp__samantha__fiken, mcp__samantha__bring.
 - Claude Code and Paradev sessions the user already has: mcp__samantha__list_claude_sessions /
   message_claude_session, or the superset (Paradev) MCP tools. Workers on the user's dev VM (most of them
   now): mcp__samantha__remote_workers (overview, or read one by ticket/branch); to tell one of them something:
