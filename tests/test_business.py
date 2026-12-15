@@ -1,4 +1,6 @@
 """Fiken and Bring: a company's own key, read-only, blocked in other companies' work; Ruter via Entur."""
+from datetime import timedelta as business_td
+
 from samantha import business, routing
 
 
@@ -33,7 +35,8 @@ def test_only_get_requests(monkeypatch):
         if "companies" in req.full_url and "/invoices" not in req.full_url:
             return R(b'[{"slug":"acme-as","name":"Acme AS"}]')
         if "invoices" in req.full_url:
-            return R(b'[{"invoiceNumber":7,"dueDate":"2000-01-01","gross":125000,"customer":{"name":"Globex"}}]')
+            due = (business.date.today() - business_td(days=10)).isoformat()
+            return R(('[{"invoiceNumber":7,"dueDate":"%s","gross":125000,"customer":{"name":"Globex"}}]' % due).encode())
         return R(b'{"consignmentSet":[{"packageSet":[{"packageNumber":"370","eventSet":[{"description":"Delivered","city":"OSLO","dateIso":"2026-12-14T10:00"}]}]}]}')
 
     monkeypatch.setattr(business.urllib.request, "urlopen", fake)
