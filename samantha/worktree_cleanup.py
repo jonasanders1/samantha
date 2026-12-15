@@ -42,25 +42,35 @@ def _repo(url: str) -> str:
     return m.group(1)
 
 
+PROD_BRANCH = "main"            # where production is built from (e.g. dev -> test -> main)
+PROD_ENV = re.compile(r"(?i)^prod")
+
+
+def _contains(repo: str, base: str, sha: str) -> bool:
+    """True if commit `sha` is part of `base` (a branch or a commit)."""
+    cmp = _gh("api", f"repos/{repo}/compare/{sha}...{base}")
+    return (cmp or {}).get("status") in ("ahead", "identical")
+
+
 def is_live(repo: str, merge_sha: str) -> tuple[bool, str]:
-    deps = _gh("api", f"repos/{repo}/deployments?per_page=30") or []
-    if not deps:
+    """Live = in production: the change has reached the main branch, and (for repos that deploy) a successful
+    Production deployment contains it. Merged into dev, test or staged isn't live yet."""
+    if not _contains(repo, PROD_BRANCH, merge_sha):
+        return False, f"it hasn't reached {PROD_BRANCH} (production) yet"
+    deps = _gh("api", f"repos/{repo}/deployments?per_page=50") or []
+    prod = [d for d in deps if PROD_ENV.search(d.get("environment") or "")]
+    if not prod:
         runs = (_gh("api", f"repos/{repo}/commits/{merge_sha}/check-runs?per_page=100") or {}).get("check_runs", [])
         bad = [r["name"] for r in runs if r.get("status") != "completed"
                or r.get("conclusion") not in ("success", "skipped", "neutral")]
         if bad:
             return False, "checks not green on the merge: " + ", ".join(bad[:4])
-        return True, f"no deployments in this repo; {len(runs)} checks green on the merge"
-    for d in deps:  # newest first
+        return True, f"in {PROD_BRANCH}, no production deployments in this repo, checks green"
+    for d in prod:  # newest first
         states = _gh("api", f"repos/{repo}/deployments/{d['id']}/statuses?per_page=1") or []
-        if not states or states[0].get("state") != "success":
-            continue
-        if d["sha"] == merge_sha:
-            return True, f"deployed to {d.get('environment')}"
-        cmp = _gh("api", f"repos/{repo}/compare/{merge_sha}...{d['sha']}")
-        if (cmp or {}).get("status") in ("ahead", "identical"):
-            return True, f"deployed to {d.get('environment')} in a later build"
-    return False, "no successful deployment contains the merge yet"
+        if states and states[0].get("state") == "success" and (d["sha"] == merge_sha or _contains(repo, d["sha"], merge_sha)):
+            return True, f"in {PROD_BRANCH} and deployed to {d.get('environment')}"
+    return False, f"in {PROD_BRANCH}, but no successful production deployment contains it yet"
 
 
 def archive_if_done(workspace: str, host_id: str = "local", host_name: str = "local", dry: bool = False) -> str:
