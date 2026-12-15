@@ -1,0 +1,5 @@
+{
+  "setup": ["./.paradev/setup.sh"],
+  "teardown": ["rm -rf .venv .pytest_cache"],
+  "run": ["./.paradev/run.sh"]
+}
