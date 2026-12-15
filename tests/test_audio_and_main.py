@@ -227,3 +227,41 @@ def test_single_instance(tmp_path):
     assert single_instance(tmp_path / "j.lock") is None
     first.close()
     assert single_instance(tmp_path / "j.lock") is not None
+
+
+def test_tasks_panel_drops_a_task_that_finishes_while_it_is_drawn():
+    """A task that finished during the panel's redraw used to stay on "Working" forever (its change was lost)."""
+    pytest.importorskip("rumps")
+    from types import SimpleNamespace
+
+    from samantha.menubar import SamanthaApp
+
+    task = SimpleNamespace(name="Skydive demo tool", status="running", started=0.0, finished=None, cost_usd=0.0,
+                           est_usd=0.0, last_update="fetch: fetch", result="", error="", age=lambda: "43 s")
+    manager = SimpleNamespace(tasks={"t": task}, running=lambda: [t for t in [task] if t.status == "running"])
+    app = SimpleNamespace(task_manager=manager, task_lines=[], tasks_item=SimpleNamespace(title="", _menu=None,
+                          clear=lambda: None, add=lambda _: None))
+
+    class FakePanel:
+        def __init__(self):
+            self.tasks = []
+
+        def set_tasks(self, rows):
+            self.tasks = [r for r in rows if r["status"] in ("starting", "running")]
+            if task.status == "running":  # the task finishes (and reports it) in the middle of the redraw
+                task.status, task.finished = "done", 43.0
+                SamanthaApp._on_tasks(app, manager)
+
+    app.panel = FakePanel()
+    app._panel = lambda: app.panel
+    app._tasks_dirty = True
+    SamanthaApp._refresh_tasks(app, None)
+    assert app.panel.tasks and app._tasks_dirty  # still shown, but the change is remembered
+    SamanthaApp._refresh_tasks(app, None)
+    assert app.panel.tasks == []
+
+    # And a stale row is reconciled against the real task list even with no change pending.
+    app.panel.tasks = [{"name": "Skydive demo tool", "status": "running"}]
+    app._tasks_dirty = False
+    SamanthaApp._refresh_tasks(app, None)
+    assert app.panel.tasks == []

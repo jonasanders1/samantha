@@ -302,16 +302,21 @@ class SamanthaApp(rumps.App):
         self._tasks_dirty = True
 
     def _refresh_tasks(self, _):
+        # Take the flag before reading the tasks: a task that finishes while the panel is being drawn sets it
+        # again, so its "done" is picked up next tick (clearing it afterwards lost that, and the card stayed on
+        # "Working" forever).
+        dirty, self._tasks_dirty = self._tasks_dirty, False
         m = self.task_manager
-        if m is not None and (self._tasks_dirty or m.running()):
+        panel = getattr(self, "panel", None)
+        showing = bool(panel is not None and panel.tasks)
+        if m is not None and (dirty or showing or m.running()):
             from .panel import task_rows
 
-            rows = task_rows(m)
-            if any(r["status"] in ("starting", "running") for r in rows) or getattr(self, "panel", None):
+            rows = task_rows(m)  # the real task list: rows that aren't running any more leave the panel
+            if showing or any(r["status"] in ("starting", "running") for r in rows):
                 self._panel().set_tasks(rows)
-        if not self._tasks_dirty:
+        if not dirty:
             return
-        self._tasks_dirty = False
         running = sum(1 for line in self.task_lines if line.startswith(("⏳", "…")))
         self.tasks_item.title = f"Tasks: {running} running" if running else (
             "Tasks" if self.task_lines else "Tasks: none")

@@ -238,6 +238,7 @@ class TaskManager:
         task.status = "cancelled"
         if task.future:
             task.future.cancel()
+        self.on_change()
         return f"Cancelled {task.name}."
 
     def cancel_all(self) -> None:
@@ -316,6 +317,8 @@ class TaskManager:
             task.full_result = (final or "").strip()
             spoken, more = speakable_summary(final)
             task.status, task.result = "done", spoken or "Finished."
+            task.finished = time.time()
+            self.on_change()  # the Tasks panel drops it now, together with the result card below
             from . import skills
 
             skills.from_task(task.name, task.instructions, task.tools, task.full_result)
