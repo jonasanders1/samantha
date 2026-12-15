@@ -176,8 +176,20 @@ def context_tools(snapshot: Callable[[], str]) -> list:
             return _text(await loop.run_in_executor(None, rw.read, args.get("what", "")))
         return _text(await loop.run_in_executor(None, rw.overview, float(args.get("hours") or 24)))
 
+    @tool("message_remote_session", "Send a message or instruction to a Claude Code session on the user's dev VM "
+          "(find it with remote_workers first). session: its ticket id, branch or name; message: the exact text. "
+          "The host reads it back and sends only after the user's yes. An idle session is resumed for one turn "
+          "(it can't push or merge from it); one open in a Paradev terminal gets it typed in.",
+          {"type": "object", "properties": {"session": {"type": "string"}, "message": {"type": "string"}},
+           "required": ["session", "message"]})
+    async def message_remote_session(args):
+        from . import remote_workers as rw
+
+        return _text(await asyncio.get_running_loop().run_in_executor(
+            None, rw.send, args.get("session", ""), args.get("message", "")))
+
     return [mac_context, screenshot, remember, forget_learned, add_rule, add_word, learn, learning_report,
-            undo_learning, tidy_learning, permissions, remote_workers]
+            undo_learning, tidy_learning, permissions, remote_workers, message_remote_session]
 
 
 def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,

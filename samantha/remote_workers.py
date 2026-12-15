@@ -25,6 +25,7 @@ import json, os, sys, glob, time, subprocess
 mode, query, hours = sys.argv[1], sys.argv[2].lower(), float(sys.argv[3])
 root = os.path.expanduser("~/.claude/projects")
 cut = time.time() - hours * 3600
+running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
 out = []
 for d in glob.glob(root + "/*"):
     files = [f for f in glob.glob(d + "/*.jsonl")]
@@ -57,8 +58,9 @@ for d in glob.glob(root + "/*"):
             for c in (m.get("message") or {}).get("content") or []:
                 if isinstance(c, dict) and c.get("type") == "text" and c.get("text", "").strip():
                     texts.append((m.get("timestamp", ""), c["text"].strip()))
+    sid = os.path.basename(f)[:-6]
     item = {"name": name, "cwd": cwd, "branch": branch, "modified": mt, "last_kind": last_kind,
-            "last": texts[-1] if texts else None}
+            "last": texts[-1] if texts else None, "session_id": sid, "running": sid in running}
     if mode == "read":
         item["recent"] = texts[-3:]
         if cwd and os.path.isdir(cwd):
@@ -191,3 +193,71 @@ def read(what: str) -> str:
                    f"git: {g.get('status', '')}\nlast commit: {g.get('last_commit', '?')}\n"
                    f"not pushed: {g.get('unpushed', '?') or 'nothing'}\n\nLast messages:\n{msgs}")
     return "\n\n".join(out)
+
+
+# What a resumed session may never do on its own from a message of hers: publish or merge.
+NO_PUBLISH = ["Bash(git push:*)", "Bash(git push)", "Bash(gh pr merge:*)", "Bash(gh pr create:*)",
+              "Bash(gh pr ready:*)", "Bash(gh api:*)", "mcp__github__merge_pull_request"]
+
+
+def _log_sent(entry: dict) -> None:
+    from . import profile
+
+    p = profile.home() / "data" / "remote-messages.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as f:
+        f.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), **entry}) + "\n")
+
+
+def send(what: str, message: str) -> str:
+    """Send one message into a Claude session on the other machine (found by ticket, branch or name). Asking
+    first is the caller's job (it's a send: read back word for word). If the session is open in a Paradev
+    terminal, it's typed there; if nobody has it open, it's resumed for one turn in its own folder, with
+    pushing and merging blocked. Every message is logged in the personal folder."""
+    import shlex
+
+    q = re.sub(r"\s+", "-", (what or "").strip().lower())
+    message = (message or "").strip()
+    if not q or not message:
+        return "Say which session and what to tell it."
+    found = []
+    for h in hosts():
+        if h["ssh"]:
+            found += [(h, s) for s in _remote(h["name"], "read", q)]
+    if not found:
+        return f"No Claude session matching {what!r} on the other machines, nothing sent."
+    if len(found) > 1:
+        names = "; ".join(f"{_label(s['name'])} on {h['name']}" for h, s in found)
+        return f"More than one session matches {what!r}: {names}. Say which one; nothing sent."
+    h, s = found[0]
+    where = f"{_label(s['name'])} on {h['name']}"
+    if s["running"]:
+        try:
+            snap = _paradev("snapshot", "--host", h["id"], timeout=60)
+        except Exception:  # noqa: BLE001
+            snap = {}
+        for w in snap.get("workspaces", []):
+            if w.get("branch") != s["branch"]:
+                continue
+            for t in w.get("terminals", []):
+                if t.get("agent"):
+                    _paradev("terminals", "send", "--host", h["id"], "--workspace", w["id"], "--terminal", t["id"],
+                             "--text", message, timeout=60)
+                    _log_sent({"host": h["name"], "session": s["session_id"], "via": "paradev terminal",
+                               "message": message})
+                    return f"Typed it into {where}'s Paradev terminal. Ask me later what it answered."
+        return (f"{where} is open in a window I can't type into (not a Paradev terminal), so nothing was sent. "
+                "Send it there yourself, or close that window and ask me again.")
+    if not s["cwd"]:
+        return f"I can't tell which folder {where} worked in, so nothing was sent."
+    deny = " ".join(shlex.quote(x) for x in NO_PUBLISH)
+    remote = (f"cd {shlex.quote(s['cwd'])} 2>/dev/null || exit 3; setsid nohup ~/.local/bin/claude "
+              f"--resume {shlex.quote(s['session_id'])} -p {shlex.quote(message)} --dangerously-skip-permissions "
+              f"--disallowedTools {deny} >/dev/null 2>&1 < /dev/null & echo started")
+    try:
+        _run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", h["name"], remote], timeout=40)
+    except RuntimeError as e:
+        return f"Couldn't start {where} ({e}); its folder may be gone. Nothing was sent."
+    _log_sent({"host": h["name"], "session": s["session_id"], "via": "resume", "message": message})
+    return (f"Sent. {where} is working on it now (pushing and merging are blocked for this turn). "
+            "Ask me later what it answered.")

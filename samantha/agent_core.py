@@ -37,7 +37,7 @@ COSTLY = re.compile(r"(^|_)(pay|payment|purchase|buy|order|checkout|charge|refun
                     r"command|script|install|uninstall)(_|$)", re.I)
 # Outgoing messages: always read back word for word, never cached across different text.
 SEND_TOOL = re.compile(r"(^|_)(send|post|reply|forward|schedule_message|publish|share|invite|comment)(_|$)|"
-                       r"^(message_claude_session|sessions_send|terminals_send)$", re.I)
+                       r"^(message_claude_session|message_remote_session|sessions_send|terminals_send)$", re.I)
 _RECIPIENT_KEYS = ("channel_name", "channel", "channel_id", "recipient", "recipients", "to", "user", "user_id",
                    "email", "emails", "session", "session_id", "sessionId", "thread_ts", "workspace", "name")
 _BODY_KEYS = ("text", "message", "body", "content", "markdown", "prompt", "comment")
@@ -271,7 +271,7 @@ RISKY_BASH = re.compile(
     r"defaults\s+write|launchctl|security\s)", re.I)
 
 
-AGENT_SENDS = ("message_claude_session", "sessions_send", "terminals_send")  # to coding agents, not people
+AGENT_SENDS = ("message_claude_session", "message_remote_session", "sessions_send", "terminals_send")  # to coding agents, not people
 
 
 def ensure_reminders_running(run=None) -> bool:
@@ -324,8 +324,9 @@ def readback(tool_name: str, tool_input: dict, who: str = "") -> str:
     """'Send on Slack to a direct message, word for word: "I'm running late". Should I send it?'"""
     parts = tool_name.split("__")
     service = re.sub(r"^claude_ai_", "", parts[1]).replace("_", " ") if len(parts) >= 3 else "Samantha"
-    if parts[-1] in ("message_claude_session", "sessions_send", "terminals_send"):
-        service = "a Claude Code session" if parts[-1] == "message_claude_session" else "a Paradev session"
+    if parts[-1] in AGENT_SENDS:
+        service = {"message_claude_session": "a Claude Code session",
+                   "message_remote_session": "a Claude session on your VM"}.get(parts[-1], "a Paradev session")
     inp = tool_input or {}
     target = ""
     for k in _RECIPIENT_KEYS:
