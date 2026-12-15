@@ -21,6 +21,9 @@ def setup(path: str | Path | None) -> None:
 def _write(line: str, gap: bool = False) -> None:
     if not _path:
         return
+    from . import hidden
+
+    line = hidden.hide(line)  # secrets stay out of the log file too
     stamp = time.strftime("%H:%M:%S")
     with _lock, open(_path, "a", encoding="utf-8") as f:  # opened per line: always flushed, survives rotation
         f.write(("\n" if gap else "") + f"{stamp}  {line}\n")

@@ -74,12 +74,16 @@ class Conversation:
     # -- from any thread -----------------------------------------------------
     def say(self, text: str) -> None:
         if text and text.strip():
-            self._speak(text.strip())
+            from . import hidden
+
+            self._speak(hidden.for_speech(text.strip()))  # a one-time code is read out; other secrets aren't
 
     def announce(self, text: str) -> None:
         if text and text.strip():
-            self.log(f"Samantha (update): {text.strip()}")
-            self._news.put(text.strip())
+            from . import hidden
+
+            self.log(f"Samantha (update): {hidden.hide(text.strip())}")
+            self._news.put(hidden.for_speech(text.strip()))
             self.attention.set()
 
     def ask(self, question: str, timeout: float = 120) -> bool:

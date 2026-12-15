@@ -128,14 +128,17 @@ Rules (also in CLAUDE.md and the skills):
 
 
 def guard_system_prompt(with_soul: bool = False) -> str:
-    from . import profile, routing, soul, vocabulary
+    from . import learn, profile, routing, soul, vocabulary
 
     memory = read_text(profile.user_file("memory.md")).strip()
     vocab = vocabulary.prompt_block()
     where = routing.prompt_block()
     personality = soul.text() if with_soul else ""
-    return profile.fill(GUARD_PROMPT) + (f"\n\n{personality}" if personality else "") + \
+    from . import hidden
+
+    return profile.fill(GUARD_PROMPT) + f"\n\n{hidden.PROMPT}" + (f"\n\n{personality}" if personality else "") + \
         (f"\n\nWhat you remember about the user:\n{memory}" if memory else "") + \
+        (f"\n\n{learn.prompt_block()}" if learn.prompt_block() else "") + \
         (f"\n\n{where}" if where else "") + (f"\n\n{vocab}" if vocab else "")
 
 
@@ -216,7 +219,9 @@ class Guard:
             try:
                 client = await self._ensure()
                 ctx = await asyncio.get_running_loop().run_in_executor(None, self.snapshot)
-                prompt = (f"<mac>\n{ctx}\n</mac>\n{text}" if ctx else text)
+                from . import hidden
+
+                prompt = hidden.hide(f"<mac>\n{ctx}\n</mac>\n{text}" if ctx else text)
                 from . import soul
 
                 if soul.enabled(self.cfg):  # the mode goes with the request, so the cached prompt never changes
@@ -242,6 +247,10 @@ class Guard:
                 res.seconds = time.perf_counter() - t0
                 self.last = res
                 self._log(text, res)
+            if not res.error and res.sentences:  # learn lasting facts from this exchange, in the background
+                from . import learn
+
+                learn.maybe_learn(text, " ".join(res.sentences))
             if on_done:
                 on_done(res)
             return res
@@ -275,10 +284,12 @@ class Guard:
                 if new:
                     w.writerow(["time", "request", "seconds", "first_sentence_s", "cost_usd", "turns", "tools",
                                 "reply", "error"])
-                w.writerow([datetime.now().isoformat(timespec="seconds"), request, round(r.seconds, 2),
+                from . import hidden
+
+                w.writerow([datetime.now().isoformat(timespec="seconds"), hidden.hide(request), round(r.seconds, 2),
                             None if r.first_text_s is None else round(r.first_text_s, 2),
                             None if r.cost_usd is None else round(r.cost_usd, 4), r.turns, ";".join(r.tools),
-                            " ".join(r.sentences)[:500], r.error or ""])
+                            hidden.hide(" ".join(r.sentences))[:500], r.error or ""])
         except OSError:
             pass
 

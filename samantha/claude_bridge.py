@@ -139,6 +139,8 @@ class ClaudeBridge:
     def _options(self):
         from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, create_sdk_mcp_server
 
+        from . import hidden
+
         self.workspace.mkdir(parents=True, exist_ok=True)
         return ClaudeAgentOptions(
             cwd=str(self.workspace),
@@ -149,7 +151,8 @@ class ClaudeBridge:
             max_budget_usd=self.cfg.get("max_budget_usd"),
             permission_mode="default",
             mcp_servers={"samantha": create_sdk_mcp_server("samantha", "1.0", samantha_mcp_tools(self))},
-            hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[self._pre_tool_hook])]},
+            hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[self._pre_tool_hook])],
+                   "PostToolUse": [HookMatcher(matcher=None, hooks=[hidden.post_tool_hook])]},
             can_use_tool=self._can_use_tool,
         )
 

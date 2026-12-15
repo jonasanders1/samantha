@@ -19,7 +19,7 @@ FRIENDLY = [  # tool name pattern -> what the status line says while the guard w
     (r"slack", "Looking in Slack…"), (r"linear", "Looking in Linear…"), (r"weather", "Checking the weather…"),
     (r"WebSearch|search_web|fetch", "Looking it up…"), (r"screenshot", "Looking at your screen…"),
     (r"mac_context", "Looking at what's on your Mac…"), (r"timer", "Setting the timer…"),
-    (r"volume|brightness", "Adjusting your Mac…"), (r"remember|add_rule|add_word", "Noting that…"),
+    (r"volume|brightness", "Adjusting your Mac…"), (r"remember|add_rule|add_word", "Noting that…"), (r"forget_learned", "Forgetting that…"),
     (r"^Read$|Grep|Glob", "Reading…"), (r"^Bash$", "Running a command…"),
 ]
 
@@ -30,6 +30,29 @@ def friendly(tool_name: str) -> str:
         if re.search(pat, short, re.I) or re.search(pat, tool_name, re.I):
             return text
     return "Working on it…"
+
+
+APP_NAMES = {"gmail": "Gmail", "google_calendar": "Calendar", "calendar": "Calendar", "slack": "Slack",
+             "linear": "Linear", "spotify": "Spotify", "sentry": "Sentry", "notion": "Notion", "figma": "Figma",
+             "playwright": "Browser", "imap_mail": "Mail", "garmin": "Garmin", "drive": "Drive", "posthog": "PostHog"}
+
+
+def tool_label(tool_name: str) -> str:
+    """A short name for the tool she's using: 'Gmail · search threads', 'Mac · ui click', 'Web search'."""
+    parts = tool_name.split("__")
+    if len(parts) >= 3:
+        server, short = parts[1], parts[-1]
+        app = next((v for k, v in APP_NAMES.items() if k in server.lower() or short.lower().startswith(k)), None)
+        if server == "samantha":
+            app = next((v for k, v in APP_NAMES.items() if short.lower().startswith(k)), "Mac")
+        words = short.replace("_", " ")
+        return f"{app or server.replace('_', ' ').title()} · {words}"[:48]
+    return {"WebSearch": "Web search", "WebFetch": "Reading a page", "Bash": "Terminal"}.get(tool_name, tool_name)
+
+
+def effort_of(steps: int) -> str:
+    """No tools yet: easy. One or two tool calls: normal. Three or more: hard."""
+    return "easy" if steps == 0 else "normal" if steps <= 2 else "hard"
 
 
 def stable_prefix(prev: str, new: str) -> int:
@@ -47,6 +70,9 @@ class LiveState:
     you: str = ""
     stable_words: int = 0           # words of `you` that are settled (the rest shows grey)
     status: str = ""                # thinking line, or the question while waiting
+    tool: str = ""                  # the tool she's using now ("Gmail · search threads")
+    steps: int = 0                  # tool calls this turn
+    effort: str = "easy"            # easy | normal | hard (from steps): the bars and menu bar icon speed up
     reply: list[str] = field(default_factory=list)
     started: float = 0.0            # when listening began (the timer)
     finished: float = 0.0           # when she finished talking (fade out 6 s later)
@@ -69,7 +95,8 @@ class LiveFeed:
 
     # -- the voice loop --------------------------------------------------------------------------------
     def listening(self) -> None:
-        self._set(mode="listening", you="", stable_words=0, status="", reply=[], started=time.time(), finished=0.0)
+        self._set(mode="listening", you="", stable_words=0, status="", reply=[], started=time.time(), finished=0.0,
+                  tool="", steps=0, effort="easy")
 
     def partial(self, text: str | None) -> None:
         if not text or self.state.mode != "listening":
@@ -78,11 +105,14 @@ class LiveFeed:
 
     def heard(self, text: str) -> None:
         """Final transcript: Samantha starts thinking."""
-        self._set(mode="thinking", you=text, stable_words=len(text.split()), status="Thinking…", reply=[])
+        self._set(mode="thinking", you=text, stable_words=len(text.split()), status="Thinking…", reply=[],
+                  tool="", steps=0, effort="easy")
 
     def tool(self, name: str) -> None:
-        if self.state.mode == "thinking":
-            self._set(status=friendly(name))
+        if self.state.mode in ("thinking", "responding"):
+            steps = self.state.steps + 1
+            self._set(status=friendly(name) if self.state.mode == "thinking" else self.state.status,
+                      tool=tool_label(name), steps=steps, effort=effort_of(steps))
 
     def sentence(self, text: str) -> None:
         """A sentence of hers starts playing (also news from background tasks while idle)."""
@@ -116,7 +146,7 @@ class LiveFeed:
         """She finished: keep the window 6 s, then fade (the panel decides, hover keeps it)."""
         s = self.state
         if s.mode in ("responding", "thinking", "waiting"):
-            self._set(mode="responding" if s.reply else "hidden", finished=time.time())
+            self._set(mode="responding" if s.reply else "hidden", finished=time.time(), tool="")
 
     def idle(self) -> None:
         """Her speech queue ran empty. Only ends news/announcements on its own (a turn ends with done())."""

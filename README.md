@@ -211,6 +211,15 @@ In the default hands-free mode the mic stays on and Samantha only answers when y
 - Destructive tools (`quit_app`) ask "Do you want me to quit Spotify?" and run only after a spoken yes.
 - The mic is off while Samantha speaks, so it does not hear itself.
 
+## Secrets and what she learns
+
+Passwords, keys, one-time codes and card numbers are swapped for `[SECRET_n]` placeholders on your Mac before
+anything goes to Claude: clipboard, requests, tool results, logs (`samantha/hidden.py`). She never types them;
+she can read a one-time code aloud, since speech is local. Screenshots are not filtered.
+
+After a personal conversation she notes lasting facts about you in `memory.auto.md` in her home folder
+(`samantha/learn.py`, Haiku through your Claude Code login). Menu > Privacy turns either off and opens the file.
+
 ## Your data stays out of the repo
 
 Everything about you lives in Samantha's home folder, `~/Library/Application Support/Samantha/`

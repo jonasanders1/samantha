@@ -57,7 +57,7 @@ class SamLiveBars(NSView):
 
     def initWithFrame_(self, frame):
         self = objc.super(SamLiveBars, self).initWithFrame_(frame)
-        self.mode, self.level, self.phase = "listening", 0.0, 0.0
+        self.mode, self.level, self.phase, self.effort = "listening", 0.0, 0.0, "easy"
         self.history = [0.0] * 12
         return self
 
@@ -66,7 +66,8 @@ class SamLiveBars(NSView):
 
     @objc.python_method
     def step(self, mode: str, level: float) -> None:
-        self.mode, self.phase = mode, self.phase + (0.18 if mode == "thinking" else 0.6)
+        speed = {"easy": 0.18, "normal": 0.32, "hard": 0.5}.get(self.effort, 0.18)  # harder work, faster ripple
+        self.mode, self.phase = mode, self.phase + (speed if mode == "thinking" else 0.6)
         if mode == "listening":
             self.history = self.history[1:] + [min(1.0, (level * 9) ** 0.6)]
         self.setNeedsDisplay_(True)
@@ -78,8 +79,9 @@ class SamLiveBars(NSView):
                 k = 0.18 + 0.82 * self.history[i]
                 c = color("accent")
             elif self.mode == "thinking":
-                k = 0.25 + 0.2 * (1 + math.sin(self.phase - i * 0.5)) / 2
-                c = color("idle")
+                amp = {"easy": 0.2, "normal": 0.35, "hard": 0.55}.get(self.effort, 0.2)
+                k = 0.25 + amp * (1 + math.sin(self.phase - i * 0.5)) / 2
+                c = color("accent" if self.effort == "hard" else "idle")
             else:
                 k = 0.3 + 0.6 * (0.5 + 0.5 * math.sin(self.phase * 0.9 + i * 1.7)) * (0.6 + 0.4 * math.sin(i))
                 c = color("accent")
@@ -183,6 +185,7 @@ class LivePanel:
     # -- updates ---------------------------------------------------------------------------------------
     def show(self, state: LiveState) -> None:
         self.state = state
+        self.bars.effort = state.effort
         if state.mode == "hidden":
             self._fade(False)
             return
@@ -244,6 +247,8 @@ class LivePanel:
                 text, tint = s.status, "text"
             else:
                 text, tint = s.status or "Thinking…", "#8f8b85"
+                if s.tool:
+                    text = f"{text}  ·  {s.tool}"  # which tool, e.g. "Gmail · search threads"
             self.her.setStringValue_(text)
             self.her.setTextColor_(color(tint))
             h = self.her.cell().cellSizeForBounds_(NSMakeRect(0, 0, TEXT_W, 10000)).height
@@ -255,7 +260,8 @@ class LivePanel:
         self.bars.setFrame_(NSMakeRect(x + 26 + 12, y, 12 * 7, 26))
         dot_tint, label, hint = {
             "listening": ("accent", f"Listening · {_clock(time.time() - s.started)}", "Right ⌘ to send"),
-            "thinking": ("idle", "Thinking", "Right ⌘ to cancel"),
+            "thinking": ("idle", {"easy": "Thinking", "normal": "Working", "hard": "Working hard"}.get(s.effort, "Thinking")
+                         + (f" · step {s.steps}" if s.steps else ""), "Right ⌘ to cancel"),
             "waiting": ("waiting", "Needs your OK", "Yes / No on the card, or tap and say it"),
             "responding": ("done", "Done" if s.finished else "Speaking",
                            "Click for the full answer" if s.finished else "Right ⌘ to interrupt"),

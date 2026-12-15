@@ -88,3 +88,20 @@ def test_friendly_fallback():
     assert friendly("mcp__x__do_something_odd") == "Working on it…"
     assert friendly("mcp__claude_ai_Slack__slack_read_channel") == "Looking in Slack…"
     assert friendly("mcp__claude_ai_Slack__slack_send_message") == "Getting the message ready…"
+
+
+def test_effort_and_tool_follow_the_turn():
+    from samantha.live import LiveFeed, tool_label
+
+    feed = LiveFeed()
+    feed.heard("check my mail and calendar")
+    assert feed.state.effort == "easy" and feed.state.steps == 0
+    feed.tool("mcp__claude_ai_Gmail__search_threads")
+    assert feed.state.effort == "normal" and feed.state.tool == "Gmail · search threads"
+    feed.tool("mcp__claude_ai_Google_Calendar__list_events")
+    feed.tool("mcp__samantha__ui_click")
+    assert feed.state.effort == "hard" and feed.state.steps == 3 and feed.state.tool == "Mac · ui click"
+    feed.sentence("Done.")
+    feed.done()
+    assert feed.state.tool == ""
+    assert tool_label("WebSearch") == "Web search"

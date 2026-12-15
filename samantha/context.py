@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 
-from . import profile  # noqa: E402
+from . import hidden, profile  # noqa: E402
 
 MEMORY = profile.user_file("memory.md")
 RULES = profile.user_file("rules.md")  # rules added by voice: the owner's, so not in CLAUDE.md
@@ -87,6 +87,7 @@ def snapshot(cfg: dict | None = None, budget_s: float = 0.6) -> str:
     for label, fut in jobs.items():
         value = fut.result() if fut.done() and not fut.exception() else ""
         value = value.strip(" |")
+        value = hidden.hide_clipboard(value) if label == "Clipboard" else hidden.hide(value)
         if value and not value.startswith("Nothing"):
             lines.append(f"{label}: {value[:200]}")
     return "\n".join(lines)

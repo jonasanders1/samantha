@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Callable
 
-from . import profile
+from . import hidden, profile
 from .agent_core import AGENT_DIR, Gate
 from .claude_bridge import samantha_mcp_tools
 
@@ -84,6 +85,14 @@ def context_tools(snapshot: Callable[[], str]) -> list:
     async def remember(args):
         return _text(context.remember(args.get("fact", "")))
 
+    @tool("forget_learned", "Forget something Samantha picked up about the user on her own ('forget that I ...', "
+          "'that's wrong, I don't ...'). what: the fact in a few words.",
+          {"type": "object", "properties": {"what": {"type": "string"}}, "required": ["what"]})
+    async def forget_learned(args):
+        from . import learn
+
+        return _text(learn.forget(args.get("what", "")))
+
     @tool("add_rule", "Add a standing rule for Samantha ('add a rule: ...'). The user is asked to confirm.",
           {"type": "object", "properties": {"rule": {"type": "string"}}, "required": ["rule"]})
     async def add_rule(args):
@@ -108,7 +117,7 @@ def context_tools(snapshot: Callable[[], str]) -> list:
 
         return _text(routing.learn(args.get("rule", "")))
 
-    return [mac_context, screenshot, remember, add_rule, add_word, learn]
+    return [mac_context, screenshot, remember, forget_learned, add_rule, add_word, learn]
 
 
 def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model: str | None,
@@ -130,7 +139,8 @@ def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model:
         permission_mode="default",
         mcp_servers={"samantha": create_sdk_mcp_server("samantha", "2.0", tools), **(extra_servers or {})},
         disallowed_tools=disallowed,
-        hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[gate.hook])]},
+        hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[gate.hook])],
+               "PostToolUse": [HookMatcher(matcher=None, hooks=[hidden.post_tool_hook])]},  # secrets -> [SECRET_n]
         can_use_tool=gate.can_use_tool,
         include_partial_messages=partial,
         add_dirs=[str(p) for p in cfg.get("add_dirs", [])],
@@ -183,6 +193,10 @@ def ui_tools() -> list:
     from . import uiax
 
     async def run(fn, *a, **k) -> dict:
+        if fn in (uiax.type_text, uiax.set_value, uiax.fill, uiax.run_steps):
+            no = hidden.refuse_typing(json.dumps(a, default=str))
+            if no:
+                return _text(no)
         try:
             res = await asyncio.to_thread(fn, *a, **k)
             note = uiax.take_notes()  # an app that had to come forward: she says so out loud

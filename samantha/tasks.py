@@ -464,8 +464,10 @@ def worker_system_prompt() -> str:
 
     memory = read_text(profile.user_file("memory.md"))
     where = routing.prompt_block()
-    return profile.fill(WORKER_PROMPT) + ("\n\nWhat Samantha remembers about the user:\n" + memory if memory.strip() else "") + \
-        (f"\n\n{where}" if where else "")
+    from . import hidden, learn
+
+    return profile.fill(WORKER_PROMPT) + f"\n\n{hidden.PROMPT}" + ("\n\nWhat Samantha remembers about the user:\n" + memory if memory.strip() else "") + \
+        (f"\n\n{where}" if where else "") + (f"\n\n{learn.prompt_block()}" if learn.prompt_block() else "")
 
 
 

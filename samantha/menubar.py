@@ -176,11 +176,20 @@ class SamanthaApp(rumps.App):
             it = rumps.MenuItem(title, callback=lambda it, v=m: self.set_ui_mode(v))
             it.state = m == mode_now
             self.ui_mode_item.add(it)
+        self.privacy_item = rumps.MenuItem("Privacy")
+        self.secrets_item = rumps.MenuItem("Hide secrets from Claude (keys, passwords, codes)",
+                                           callback=lambda it: self.set_flag(it, "hide_secrets"))
+        self.secrets_item.state = bool(acfg.get("hide_secrets", True))
+        self.learn_item = rumps.MenuItem("Learn about me on her own", callback=lambda it: self.set_flag(it, "learn"))
+        self.learn_item.state = bool(acfg.get("learn", True))
+        self.privacy_item.add(self.secrets_item)
+        self.privacy_item.add(self.learn_item)
+        self.privacy_item.add(rumps.MenuItem("What she learned about you…", callback=self.open_learned_facts))
         self.follow_item = rumps.MenuItem("Keep listening after she replies", callback=self.toggle_follow)
         self.follow_item.state = str(tc.get("follow_up", "always")) != "off"
         self.task_lines: list[str] = []
         self._tasks_dirty = False
-        self.menu = [self.state_item, None, self.talk_item, self.wake_item, self.wake_pause_item, self.pause_item, self.shortcut_item, self.live_item] + ([self.soul_item] if self.soul_item else []) + [self.ui_mode_item, self.follow_item, None, self.mic_item, self.mic_auto_item, None, self.tasks_item, None,
+        self.menu = [self.state_item, None, self.talk_item, self.wake_item, self.wake_pause_item, self.pause_item, self.shortcut_item, self.live_item] + ([self.soul_item] if self.soul_item else []) + [self.ui_mode_item, self.privacy_item, self.follow_item, None, self.mic_item, self.mic_auto_item, None, self.tasks_item, None,
                      self.spotify_item, self.garmin_item, self.imap_mail_item, self.login_item, "Set up permissions…", "Open transcript", "Open log", "Edit vocabulary…", "Refresh vocabulary now", "Learned rules…", None, "Quit Samantha"]
         threading.Thread(target=self._spotify_status, daemon=True).start()
         threading.Thread(target=self._garmin_status, daemon=True).start()
@@ -248,9 +257,13 @@ class SamanthaApp(rumps.App):
             key = ("l", round(lvl, 1), round(self._phase, 1))
             img = lambda: brand.menubar_image(level=max(0.08, lvl), phase=self._phase)  # noqa: E731
         elif s in ("thinking", "speaking"):
-            self._phase += 0.25
-            key = ("t", round(self._phase, 1))
-            img = lambda: brand.menubar_image(level=0.35 if s == "thinking" else 0.6, phase=self._phase)  # noqa: E731
+            live = getattr(getattr(self, "live", None), "state", None)
+            effort = getattr(live, "effort", "easy") if s == "thinking" else "easy"
+            self._phase += {"easy": 0.25, "normal": 0.4, "hard": 0.6}.get(effort, 0.25)  # busier work, faster ripple
+            level = {"easy": 0.35, "normal": 0.5, "hard": 0.7}.get(effort, 0.35) if s == "thinking" else 0.6
+            key = ("t", round(self._phase, 1), effort)
+            img = lambda: brand.menubar_image(level=level, phase=self._phase)  # noqa: E731
+            self._tool_title(live if s == "thinking" else None)
         elif s == "waiting":
             key, img = ("w",), lambda: brand.menubar_image(dot="waiting")
         else:
@@ -500,6 +513,14 @@ class SamanthaApp(rumps.App):
     def _on_details(self, title: str, text: str):
         self.ui(lambda: self._panel().info(title, text))
 
+    def _tool_title(self, live) -> None:
+        """The menu's first line names what she's doing: 'Samantha · Checking your mail (Gmail · search, step 2)'."""
+        title = LABELS["thinking"]
+        if live is not None and live.tool:
+            title = f"Samantha · {live.status.rstrip('…')} ({live.tool}, step {live.steps})"
+        if self.state_item.title != title:
+            self.state_item.title = title
+
     def set_state(self, state: str):
         if state == "ready" and getattr(self.trigger, "paused", False):
             state = "paused"
@@ -620,6 +641,28 @@ class SamanthaApp(rumps.App):
         path = config_mod.logs_dir(self.cfg) / "transcript.log"
         path.touch(exist_ok=True)
         subprocess.run(["open", "-a", "Console", str(path)])
+
+    def set_flag(self, item, key: str) -> None:
+        """Privacy menu: hide_secrets / learn on or off, saved in your config."""
+        from . import hidden, learn
+
+        on = not item.state
+        item.state = on
+        {"hide_secrets": hidden.ENABLED, "learn": learn.ENABLED}[key][0] = on
+        if key == "hide_secrets" and not on:
+            hidden.clear()
+        self.cfg.setdefault("agent", {})[key] = on
+        config_mod.save_value("agent", key, on)
+
+    def open_learned_facts(self, _):
+        from . import learn
+
+        p = learn.path()
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("# What Samantha picked up about you on her own\n# Delete any line you don't want her to "
+                         "keep. What you ask her to remember is in memory.md.\n\n")
+        subprocess.run(["open", "-e", str(p)])
 
     @rumps.clicked("Learned rules…")
     def open_learned(self, _):

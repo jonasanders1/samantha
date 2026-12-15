@@ -55,3 +55,13 @@ def no_real_claude_code(monkeypatch):
             raise AssertionError("a test tried to start the real Claude Code (pass a fake client)")
 
     monkeypatch.setattr(claude_agent_sdk, "ClaudeSDKClient", Refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_background_learning(monkeypatch):
+    """Learning after a turn would ask the real Haiku: off in tests (test_learn passes a fake model)."""
+    from samantha import hidden, learn
+
+    monkeypatch.setattr(learn, "ENABLED", [False])
+    monkeypatch.setattr(hidden, "ENABLED", [True])
+    hidden.clear()
