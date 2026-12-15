@@ -9,18 +9,24 @@ Coding always happens in a NEW Paradev worktree, never in the repo's main checko
 
 1. Decide the work area (see <routing>: each one's Paradev project, repo and ticket tracker). If it's unclear,
    ask which one before doing anything.
-   Find the project id: `paradev projects list --local --json` (name, repo, path, id). If it isn't a Paradev
-   project yet, say so and ask before creating one.
+   Pick the machine: if the user has a dev VM / remote Paradev host (see the profile), coding runs THERE by
+   default, not on this Mac. `paradev hosts list --json` gives the host id; `paradev projects list --host <id>
+   --json` shows the projects set up on it. If the project is on that host, use `--host <id>` in every
+   command below instead of `--local`. Use `--local` only when the project isn't on the host, or the user
+   asks for this Mac.
+   Find the project id in that list (name, repo, path, id). If it isn't a Paradev project yet, say so and
+   ask before creating one.
    A ticket mentioned ("fix SKR-123", "issue 42") is read from that project's tracker first; link the branch/PR
    to it. Never put one work area's tickets in another one's tracker.
 2. Pick a short branch name: `samantha/<what>` in kebab-case, e.g. `samantha/fix-flaky-tests`.
 3. Either
    - hand it to a Paradev agent (preferred for bigger work, the user can watch it in Paradev):
-     `paradev ws create --local --project <id> --name "<Task name>" --branch samantha/<what> --agent claude --prompt "<full instructions>" --json`
+     `paradev ws create --host <host id> --project <id> --name "<Task name>" --branch samantha/<what> --agent claude --prompt "<full instructions>" --json`
+     (`--local` instead of `--host` only as above)
      then report the workspace name; or
-   - do it yourself: `paradev ws create --local --project <id> --name "<Task name>" --branch samantha/<what> --json`,
-     read the workspace path from the JSON (`paradev ws get <id> --local --json` if needed), and work ONLY
-     inside that path.
+   - do it yourself (only for a workspace on this Mac): `paradev ws create --local --project <id> --name
+     "<Task name>" --branch samantha/<what> --json`, read the workspace path from the JSON, and work ONLY
+     inside that path. Work on the VM is always handed to a Paradev agent there.
 4. Run the project's tests before saying it's done. Commit on the branch. Push / open a PR only if the user
    asked for it.
 5. Final spoken summary: what changed, test result, branch name.
