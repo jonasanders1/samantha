@@ -26,7 +26,10 @@ that way, so the screen's edges and corners are always reachable.
 
 Like a mouse, a window only moves when grabbed by its top (title bar or toolbar) and only resizes from its
 corners and edges; closing the hand over its content is an ordinary press there (a click, or a drag that
-selects), never a move. Windows always move by a real title bar drag (mouse down, dragged, up), also a sliver's
+selects), never a move. The same goes for its top bar: a quick close and open on a tab, a tab's close button or
+a link is a click right there, and closing and moving drags whatever is there (a tab to reorder it, or the
+window by its title bar). A click stays a click: the pointer stops while the hand closes and opens, and for a
+moment after the press only a clear move starts a drag. Windows always move by a real title bar drag (mouse down, dragged, up), also a sliver's
 (from a spot on its title bar that drags, found through Accessibility), so dragging one to the screen's edge or
 a corner shows macOS's own tiling outlines and opening the hand there snaps it. At the edge the tiling wins: the
 keep-on-screen check waits a second and then only pulls a window back that really was left too far out.
@@ -56,7 +59,9 @@ RELEASE_FRAMES = 3
 SHAPE_SMOOTH = 0.6       # how much of each new openness reading counts (the rest is the previous value)
 FREEZE_MAX_S = 0.5       # a hand held half closed gets the pointer back after this long
 SETTLE_S = 0.15          # the pointer stays still this long after a press or a release
-DRAG_START = 10.0        # pixels the hand must move while closed before it drags (so a click stays a click)
+DRAG_START = 12.0        # points the hand must move while closed before it drags (so a click stays a click)
+DRAG_HOLD_S = 0.25       # ... and for this long after the press only a clear move (DRAG_FAST) drags: the wobble
+DRAG_FAST = 40.0         #     of a quick close and open is a click, never a drag
 # Pointer: a One Euro filter on the hand's position (calm when slow, little lag when fast), then mouse-like
 # relative motion with acceleration. Picture units are camera picture widths; speeds are per second.
 FILTER_MIN_CUTOFF = 0.5  # Hz: lower = steadier when the hand is nearly still
@@ -75,10 +80,10 @@ NEAR_GAIN = 0.5          # slower still on a window's corner or edge, so the poi
 # red, yellow and green buttons stay clickable.
 CORNER_OUT = 56          # how far outside a corner still grabs it
 CORNER_IN = 30           # ... and inside (bottom corners)
-TOP_CORNER_IN = 8
+TOP_CORNER_IN = 4
 EDGE_OUT = 24            # the same for the edges
 EDGE_IN = 8
-TOP_EDGE_IN = 3
+TOP_EDGE_IN = 0          # the top edge grabs only from outside: tabs sit right at a window's top
 STICKY = 16              # a grip being shown holds on this much further out (no flicker at the zone's border)
 MIN_W, MIN_H = 240, 160  # a resize never makes a window smaller than this
 WINS_EVERY_S = 0.4       # how often the window list is read again for grips
@@ -369,6 +374,7 @@ class Gesture:
     _freeze_since: float | None = None
     _settle_until: float = 0.0
     _press_at: tuple[float, float] | None = None
+    _press_t: float = 0.0
     _dragging: bool = False
     _virtual: tuple[float, float] | None = None  # where a pressed pointer would be before the drag starts
     _last_seen: float | None = None
@@ -460,6 +466,7 @@ class Gesture:
         if not self.pressed and self._count >= PRESS_FRAMES:
             self.pressed, self._count = True, 0
             self._press_at, self._virtual, self._dragging = self.pos, self.pos, False
+            self._press_t = now
             self._settle_until = now + SETTLE_S
             self._freeze_since = None
             out.append(("down",) + self.pos)
@@ -468,7 +475,8 @@ class Gesture:
             return out
         if self.pressed and not self._dragging:
             self._virtual = self._clamp(self._virtual[0] + dx, self._virtual[1] + dy)
-            if math.hypot(self._virtual[0] - self._press_at[0], self._virtual[1] - self._press_at[1]) < DRAG_START:
+            d = math.hypot(self._virtual[0] - self._press_at[0], self._virtual[1] - self._press_at[1])
+            if d < DRAG_START or (now - self._press_t < DRAG_HOLD_S and d < DRAG_FAST):
                 return out
             self._dragging = True
             new = self._virtual
@@ -916,6 +924,10 @@ class HandMode:
                 self._wins_at = -1e9
             return
 
+    def _on_top_bar(self, x: float, y: float) -> bool:
+        t = self._grip[3]
+        return t[0] <= x < t[0] + t[2] and t[1] <= y < t[1] + t[3]
+
     def _title_point(self, grip: tuple):
         try:
             return self.resizer.title_point(grip[0], grip[1], grip[3])
@@ -949,7 +961,10 @@ class HandMode:
             return
         held = None
         if kind == "down" and self._grip is not None:
-            if self._grip[2] == "move":
+            if self._grip[2] == "move" and self._on_top_bar(x, y):
+                held = self._grip[0]       # on the top bar itself: an ordinary press right there, like a mouse
+                self._show_grip(None)
+            elif self._grip[2] == "move":
                 tp = self._title_point(self._grip)
                 if tp is not None:   # a real title bar drag, so macOS can tile it at the screen's edge
                     held = self._grip[0]

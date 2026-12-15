@@ -504,7 +504,7 @@ def test_the_hand_near_the_pictures_edge_takes_the_pointer_to_the_screens_edge()
 
 def test_closing_on_a_sliver_pulls_the_window_back_and_never_pushes_it_out_of_reach():
     m = FakeMode(wins=[("w1", (900.0, 100.0, 600.0, 400.0))])
-    m._gesture.pos = (950.0, 120.0)
+    m._gesture.pos = (880.0, 120.0)       # next to its top bar, and no spot there drags: Accessibility moves it
     m.frames(hand(0.5, 0.5, True), 6)
     assert m._grip and m._grip[2] == "move" and ("show", "move", False) in m.ui.calls
     m.frames(hand(0.5, 0.5, False), 8)
@@ -555,7 +555,7 @@ def test_at_the_screens_edge():
 def test_grabbing_a_sliver_with_a_title_bar_is_a_real_title_bar_drag():
     m = FakeMode(wins=[("w1", (900.0, 100.0, 600.0, 400.0))])
     m.resizer.tp = (992.0, 112.0)
-    m._gesture.pos = (950.0, 120.0)
+    m._gesture.pos = (880.0, 120.0)       # just next to its top bar: jumps to a spot there that drags
     m.frames(hand(0.5, 0.5, True), 6)
     assert m._grip[2] == "move"
     m.frames(hand(0.5, 0.5, False), 8)
@@ -633,3 +633,65 @@ def test_only_the_top_bar_and_the_border_grab_a_window():
     assert hands.grip_at(500, 400, w, area=SCREEN) is None          # content: an ordinary press
     assert hands.grip_at(900, 700, w, area=SCREEN)[2] == "br"       # corners and edges resize
     assert hands.grip_at(905, 400, w, area=SCREEN)[2] == "r"
+
+
+# -- hand mode: clicking like a mouse (tabs, their close buttons, links) ------------------------------------------
+def test_a_quick_close_and_open_with_some_wobble_is_a_click_not_a_drag():
+    import random
+
+    rnd = random.Random(7)
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 10)
+    start = f.g.pos
+    for i in range(9):                # closing and holding ~0.3 s, the hand wobbling and drifting a bit
+        f(hand(0.5 + i * 0.002 + rnd.uniform(-0.004, 0.004), 0.5 + rnd.uniform(-0.004, 0.004), False))
+    for i in range(6):
+        f(hand(0.52 + rnd.uniform(-0.004, 0.004), 0.5, True))
+    assert f.kinds().count("down") == 1 and f.kinds().count("up") == 1 and "drag" not in f.kinds()
+    assert [e[1:] for e in f.events if e[0] in ("down", "up")] == [start, start]
+
+
+def test_a_small_move_right_after_closing_is_still_a_click():
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 10)
+    f(hand(0.5, 0.5, False), 6)       # pressed
+    assert f.kinds().count("down") == 1
+    for i in range(1, 4):             # then a quick flick (4.5% of the picture in 0.1 s) before it opens
+        f(hand(0.5 - i * 0.015, 0.5, False))
+    f(hand(0.455, 0.5, False))
+    f(hand(0.455, 0.5, True), 6)
+    assert "drag" not in f.kinds() and f.kinds().count("up") == 1
+    assert [e[1:] for e in f.events if e[0] in ("down", "up")] == [(500.0, 500.0)] * 2
+
+
+def test_holding_closed_and_moving_drags_like_reordering_a_tab():
+    f = Feeder()
+    f(hand(0.5, 0.5, True), 10)
+    f(hand(0.5, 0.5, False), 18)      # pressed and held still for a moment
+    for i in range(30):               # then moved slowly sideways
+        f(hand(0.5 - i * 0.004, 0.5, False))
+    kinds = f.kinds()
+    assert kinds.count("down") == 1 and "drag" in kinds and "up" not in kinds
+    assert f.g.pos[0] > 530 and abs(f.g.pos[1] - 500) < 5
+    f(hand(0.38, 0.5, True), 6)
+    assert f.kinds()[-1] == "up" and f.events[-1][1] == f.g.pos[0]
+
+
+def test_the_top_edge_never_takes_a_press_meant_for_a_tab():
+    w = (200.0, 200.0, 800.0, 600.0)
+    assert hands.handle_at(400, 201, w) is None       # a tab right at the window's top
+    assert hands.handle_at(400, 195, w) == "t"        # just above the window: resize
+    assert hands.handle_at(212, 206, w) is None       # near the top left, where the window buttons are
+
+
+def test_a_tab_on_a_slivers_top_bar_gets_the_click_where_the_pointer_is():
+    m = FakeMode(wins=[("w1", (900.0, 100.0, 600.0, 400.0))])
+    m.resizer.tp = (992.0, 106.0)     # a draggable spot elsewhere: not used, the press stays on the tab
+    m._gesture.pos = (950.0, 115.0)
+    m.frames(hand(0.5, 0.5, True), 6)
+    assert m._grip and m._grip[2] == "move"
+    m.frames(hand(0.5, 0.5, False), 8)
+    m.frames(hand(0.5, 0.5, True), 6)
+    presses = [p for p in m.posted if p[0] in ("down", "up")]
+    assert presses == [("down", 950, 115, 1), ("up", 950, 115, 1)]
+    assert m._resize is None and not m.resizer.applied
