@@ -346,7 +346,7 @@ def _timezone() -> str:
 
 
 def load_worker_servers(path) -> dict:
-    """Extra stdio MCP servers for background tasks (agent/worker-mcp.json). Keys starting with _ are comments."""
+    """Extra stdio MCP servers for background tasks (integrations/worker-mcp.json). Keys starting with _ are comments."""
     import json
     from pathlib import Path
 
@@ -355,7 +355,7 @@ def load_worker_servers(path) -> dict:
     p = Path(path).expanduser()
     if not p.is_absolute():
         own = profile.user_file(p.name)  # the owner's copy (it names their folders) wins over the repo's template
-        p = own if own.exists() else AGENT_DIR.parent / p
+        p = own if own.exists() else profile.TEMPLATES / "integrations" / p.name
     if not p.exists():
         return {}
     text = p.read_text().replace("{home}", str(Path.home())).replace("{timezone}", _timezone())

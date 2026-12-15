@@ -93,7 +93,7 @@ def user_config_path() -> Path:
         return ROOT / "config.yaml"
     from . import profile
 
-    return profile.home() / "config.yaml"
+    return profile.path("config")
 
 
 def _merge(base: dict, extra: dict) -> None:

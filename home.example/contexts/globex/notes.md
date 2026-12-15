@@ -1,0 +1,1 @@
+- Code work happens in a new Paradev worktree of the "Globex" project; tickets go to Linear.

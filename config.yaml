@@ -25,7 +25,7 @@ agent:                            # v2: everything you say goes to a Claude Code
   guard_idle_reset_s: 1800        # start a fresh guard conversation after 30 min of quiet (memory.md carries over)
   write_roots: [~/.superset/worktrees, ~/.paradev/worktrees, /tmp]   # workers edit files here without asking
   mcp_exclude: [mcp-unity, pencil, langsmith, claude_ai_Spotify]                 # MCP servers Samantha never loads
-  worker_mcp: agent/worker-mcp.json   # extra free MCP servers for background tasks only (browser, files, Apple apps...)
+  worker_mcp: worker-mcp.json        # extra free MCP servers for background tasks only (browser, files, Apple apps...)
   # Tools from those servers a task may use without asking (everything else, e.g. writing files or
   # notes, reminders, events) is asked once per task (a yes covers the rest of it). The browser is headless, private, signed out.
   worker_auto:

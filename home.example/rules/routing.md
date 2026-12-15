@@ -1,6 +1,6 @@
 # Where things belong (Acme, Globex, personal)
 
-Edit freely. Samantha reads this on every request. Corrections she learns go to learned.md.
+Edit freely. Samantha reads this on every request. Corrections go to learned.md; each area's own details are in contexts/<area>/.
 
 ## Work areas
 - **Globex** (the user's job). Code: Paradev project "Globex". Tickets: **Linear**. Mail: **Gmail**, calendar:

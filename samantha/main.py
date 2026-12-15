@@ -443,6 +443,9 @@ def run_voice(cfg: dict, status=None, on_ready=None) -> None:
 # ---------------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> None:
     clean_inherited_env()
+    from . import profile
+
+    profile.ensure()  # create or migrate the owner's folder before anything reads it
     p = argparse.ArgumentParser(prog="samantha", description="Local voice assistant for macOS")
     p.add_argument("--config", help="path to config.yaml")
     p.add_argument("--text", action="store_true", help="type commands instead of speaking")

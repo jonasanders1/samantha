@@ -1,0 +1,1 @@
+- Code work happens in a new Paradev worktree of the "acme" project; tickets go to GitHub issues on alex/acme.

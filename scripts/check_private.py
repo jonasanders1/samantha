@@ -6,10 +6,11 @@
     python scripts/check_private.py PATH...    those files or folders
 
 What counts as private comes from the owner's home folder, never from the repo (the list itself is private):
-  - ~/Library/Application Support/Samantha/private-words.txt: one word or phrase per line (names, companies,
-    phone numbers, account ids...); lines starting with # are comments
-  - profile.yaml there: the owner's name, work areas, their aliases and the mail label
-  - routing.md there: every email address in it
+  - ~/Library/Application Support/Samantha/settings/private-words.txt: one word or phrase per line (names,
+    companies, phone numbers, account ids...); lines starting with # are comments
+  - me/profile.yaml, contexts/, people/ and integrations/mail.yaml there: the owner's name, work areas and their
+    aliases, people's names, the mail label
+  - every email address in the owner's notes and rules
 Plus common secret patterns (API keys, tokens, private keys). gitleaks runs too when it's installed.
 Install as a hook:  ln -sf ../../scripts/check_private.py .git/hooks/pre-commit
 """
@@ -43,19 +44,28 @@ def home() -> Path:
 
 
 def private_terms() -> list[str]:
+    """Words that must never reach the repo: private-words.txt, the owner's name, their contexts and aliases, the
+    mail label, people's names, and every email address in the owner's folder (both layouts)."""
+    import glob
+
     h = home()
     terms: list[str] = []
-    try:
-        for line in (h / "private-words.txt").read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                terms.append(line)
-    except OSError:
-        pass
-    try:
-        import yaml
 
-        prof = yaml.safe_load((h / "profile.yaml").read_text(encoding="utf-8")) or {}
+    def yml(p):
+        try:
+            import yaml
+
+            return yaml.safe_load(Path(p).read_text(encoding="utf-8")) or {}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    for words in (h / "settings" / "private-words.txt", h / "private-words.txt"):
+        try:
+            terms += [ln.strip() for ln in words.read_text(encoding="utf-8").splitlines()
+                      if ln.strip() and not ln.strip().startswith("#")]
+        except OSError:
+            pass
+    for prof in (yml(h / "me" / "profile.yaml"), yml(h / "profile.yaml")):
         if prof.get("name"):
             terms.append(str(prof["name"]))
         for name, p in (prof.get("projects") or {}).items():
@@ -63,13 +73,25 @@ def private_terms() -> list[str]:
             terms += [str(a) for a in ((p or {}).get("aliases") or [])]
         if (prof.get("mail") or {}).get("label"):
             terms.append(str(prof["mail"]["label"]))
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        terms += re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", (h / "agent" / "routing.md").read_text(encoding="utf-8"))
-    except OSError:
-        pass
-    return sorted({t for t in terms if len(t) >= 3}, key=str.lower)
+    for f in glob.glob(str(h / "contexts" / "*" / "context.yaml")):
+        name = Path(f).parent.name
+        if name != "personal":
+            terms.append(name)
+        terms += [str(a) for a in (yml(f).get("aliases") or [])]
+    if (lbl := yml(h / "integrations" / "mail.yaml").get("label")):
+        terms.append(str(lbl))
+    for person in yml(h / "people" / "people.yaml").get("people") or []:
+        if isinstance(person, dict) and " " in str(person.get("name") or ""):  # full names: a first name alone is too common
+            terms.append(str(person["name"]))
+    for pattern in ("me/*.md", "me/*.yaml", "rules/*.md", "contexts/*/*", "people/*", "integrations/*.yaml",
+                    "agent/routing.md"):
+        for f in glob.glob(str(h / pattern)):
+            try:
+                terms += re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", Path(f).read_text(encoding="utf-8"))
+            except OSError:
+                pass
+    generic = {"personal", "work", "home", "me"}
+    return sorted({t for t in terms if len(t) >= 3 and t.lower() not in generic}, key=str.lower)
 
 
 def word_rx(term: str) -> re.Pattern:

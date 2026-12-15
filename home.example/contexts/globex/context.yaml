@@ -1,0 +1,9 @@
+kind: work
+role: the user's job
+dir: ~/code/globex
+tools: [claude_ai_Linear, claude_ai_Slack, claude_ai_Gmail, claude_ai_Google_Calendar]
+chrome_profile: alex@globex.example
+tracker: Linear
+mail: Gmail
+calendar: Google Calendar
+chat: Slack

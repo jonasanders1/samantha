@@ -18,10 +18,10 @@ import shutil  # noqa: E402
 _HOME = Path(tempfile.mkdtemp(prefix="samantha-test-home-"))
 os.environ["SAMANTHA_HOME"] = str(_HOME)
 _REPO = Path(__file__).resolve().parent.parent
-(_HOME / "agent").mkdir()
-shutil.copy(_REPO / "tests" / "fixtures" / "profile.yaml", _HOME / "profile.yaml")
-for _t in (_REPO / "agent").glob("*.example"):
-    shutil.copy(_t, _HOME / "agent" / _t.name[: -len(".example")])
+# The templates (home.example/) except their sample contexts: the fixture profile lists its own work areas.
+shutil.copytree(_REPO / "home.example", _HOME, ignore=shutil.ignore_patterns("contexts"), dirs_exist_ok=True)
+shutil.copy(_REPO / "tests" / "fixtures" / "profile.yaml", _HOME / "me" / "profile.yaml")
+(_HOME / "layout.yaml").write_text("layout: 2\n")
 
 
 @pytest.fixture(autouse=True)

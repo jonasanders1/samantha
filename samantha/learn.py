@@ -2,7 +2,7 @@
 
 After a turn that sounds personal ("I", "my", "jeg", "min"...), a small model (Haiku, through your Claude Code
 login, no tools) reads that exchange and lists at most MAX_PER_TURN lasting facts: preferences, people, ongoing
-work, routines. They go to memory.auto.md in your Samantha folder, apart from memory.md (what you told her to
+work, routines. They go to me/facts.md in your Samantha folder, apart from me/memory.md (what you told her to
 remember), so you can read and trim them: menu > Privacy > What she learned about you, or say "forget that ...".
 
 Safety: the exchange passes the secret filter first; a fact that still holds a secret is dropped; a fact that
@@ -43,11 +43,11 @@ Reply with ONLY a JSON array of strings, at most {n}. If nothing is worth keepin
 
 
 def path():
-    return profile.user_file("memory.auto.md")
+    return profile.path("facts")
 
 
 def held_path():
-    return profile.user_file("memory.held.md")
+    return profile.path("facts_held")
 
 
 def facts() -> list[str]:

@@ -1,0 +1,3 @@
+# The IMAP/SMTP mail account (menu: Connect … mail). The password stays in the macOS Keychain.
+label: Acme
+project: acme

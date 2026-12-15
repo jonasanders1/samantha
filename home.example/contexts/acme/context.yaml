@@ -1,0 +1,13 @@
+# One area of your life. kind: work areas never share accounts; personal is everything else.
+#   aliases: other spellings speech recognition produces
+#   dir:     the repo folder (for its Claude Code MCP servers)
+#   tools:   MCP server names signed in to this area's account
+kind: work
+role: the user's own company
+aliases: [akme]
+dir: ~/code/acme
+tools: [sentry-acme, github-acme]
+chrome_profile: alex@acme.example
+tracker: GitHub issues on alex/acme
+mail: the IMAP account
+calendar: Outlook

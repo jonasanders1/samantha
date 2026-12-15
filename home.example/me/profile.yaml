@@ -1,0 +1,6 @@
+# Who Samantha works for. Samantha copies this to ~/Library/Application Support/Samantha/me/profile.yaml on first
+# start; edit that copy (never put your own details in the repo). Work areas are folders in contexts/.
+name: Alex
+languages: [English]
+home: Oslo
+answers: short, a bit funny when it fits, detailed when the task needs it

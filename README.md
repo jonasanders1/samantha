@@ -92,7 +92,7 @@ you ──"Samantha, …"──▶ wake word + speech-to-text (Parakeet, on the 
   (`agent.write_roots`); run commands except risky ones (git push/merge, gh pr create, rm -rf, sudo, deploy…).
   The guard itself asks before any edit or command.
 - **Context**: each request carries a small Mac snapshot (time, front app, browser page, clipboard, Spotify).
-  "What's on my screen?" takes a screenshot. "Remember that …" writes to `agent/memory.md`.
+  "What's on my screen?" takes a screenshot. "Remember that …" writes to `me/memory.md` in her home folder.
 - **Conversation**: a quiet tick when Samantha heard a command; with echo cancelling on, say "Samantha" while it
   talks to cut it off (or tap the shortcut); a short follow-up within 6 s needs no name.
 - **Voice**: `tts.engine: mlx` runs any mlx-audio model, e.g. `model: mlx-community/pocket-tts`. Samples
@@ -217,7 +217,7 @@ Passwords, keys, one-time codes and card numbers are swapped for `[SECRET_n]` pl
 anything goes to Claude: clipboard, requests, tool results, logs (`samantha/hidden.py`). She never types them;
 she can read a one-time code aloud, since speech is local. Screenshots are not filtered.
 
-After a personal conversation she notes lasting facts about you in `memory.auto.md` in her home folder
+After a personal conversation she notes lasting facts about you in `me/facts.md` in her home folder
 (`samantha/learn.py`, Haiku through your Claude Code login). Menu > Privacy turns either off and opens the file.
 
 ## Your data stays out of the repo
@@ -225,15 +225,22 @@ After a personal conversation she notes lasting facts about you in `memory.auto.
 Everything about you lives in Samantha's home folder, `~/Library/Application Support/Samantha/`
 (`SAMANTHA_HOME` overrides it), created on first start from the templates in this repo:
 
-| File | What |
+| Folder | What |
 | --- | --- |
-| `profile.yaml` | your name (for the "Sent by Samantha (Name's assistant)" line), your work areas and which tool accounts belong to each, the IMAP mail account's label (template: `profile.example.yaml`) |
-| `agent/memory.md` | what she remembers about you ("remember that…") |
-| `agent/routing.md` | where things belong: companies, trackers, people, Chrome profiles |
-| `agent/learned.md`, `agent/rules.md` | corrections she learned and rules you added by voice |
-| `agent/vocabulary.yaml` | your words and their mishearings (`vocabulary.auto.yaml` is filled daily from Contacts, Slack...) |
-| `config.yaml` | settings changed from the menu or by voice, on top of the repo's `config.yaml` defaults |
-| `logs/` | transcripts and timings |
+| `me/` | `profile.yaml` (your name, for the "Sent by Samantha (Name's assistant)" line), `memory.md` ("remember that…"), `facts.md` (what she picked up herself), and any other notes about you, like `work-style.md` |
+| `contexts/<area>/` | one folder per area of your life: `context.yaml` (aliases, repo, which tool accounts belong to it, Chrome profile, `kind: work` or `personal`) and `notes.md`. A new company is a new folder |
+| `people/people.yaml` | who's who: relation or role, which area, how to reach them |
+| `rules/` | `routing.md` (deciding between areas), `rules.md` (added by voice), `learned.md` (corrections) |
+| `vocabulary/` | `words.yaml` (your words and their mishearings), `auto.yaml` (filled daily from Contacts, Slack...) |
+| `learning/` | what she learns on her own |
+| `integrations/` | `worker-mcp.json`, `mail.yaml` |
+| `settings/` | `config.yaml` (menu and voice settings, on top of the repo's defaults), `private-words.txt` |
+| `data/` | history she keeps: finished task reports, episodes |
+| `logs/`, `run/` | transcripts and timings; lock files |
+
+The folder is a local git repo with no remote (`data/`, `logs/` and `run/` are left out), so every change can be
+undone. The templates are in `home.example/`. An older layout is migrated on start: old files are moved to
+`_migrated/<date>/`, never deleted.
 
 Passwords and tokens are only in the macOS Keychain.
 
@@ -243,8 +250,8 @@ Before contributing, install the check that keeps personal data and secrets out 
 ln -sf ../../scripts/check_private.py .git/hooks/pre-commit
 ```
 
-It reads your own list of private words from `private-words.txt` in the home folder (plus your profile's names
-and the addresses in your `routing.md`), checks common secret patterns, and runs gitleaks too if it's installed.
+It reads your own list of private words from `settings/private-words.txt` in the home folder (plus your name, your areas
+and their aliases, the people in `people.yaml`, and the addresses in your notes), checks common secret patterns, and runs gitleaks too if it's installed.
 
 ## Settings (`config.yaml`)
 

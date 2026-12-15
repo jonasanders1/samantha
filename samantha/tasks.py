@@ -130,7 +130,11 @@ class TaskManager:
         self.log_path = ((log_dir or _default_logs()) / "tasks.csv").resolve()
         self.dry_run = False
         self.on_change: Callable[[], None] = lambda: None
-        self.reports_dir = self.log_path.parent / "task-reports"
+        from . import profile
+
+        # Finished task reports are kept history (data/tasks); a test or custom log folder keeps its own.
+        default_logs = self.log_path.parent == profile.path("logs").resolve()
+        self.reports_dir = profile.path("task_reports") if default_logs else self.log_path.parent / "task-reports"
         self._load_reports()
         self._ticker = asyncio.run_coroutine_threadsafe(self._tick(), loop)
 

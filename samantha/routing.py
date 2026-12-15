@@ -41,10 +41,51 @@ def prompt_block() -> str:
     rules = [l for l in read(profile.user_file("rules.md")).splitlines() if l.startswith("- ")]
     if rules:
         out += "\n\n<rules>\nStanding rules the user added:\n" + "\n".join(rules[-60:]) + "\n</rules>"
+    if (ctx := contexts_block()):
+        out += f"\n\n{ctx}"
+    if (ppl := people_block()):
+        out += f"\n\n{ppl}"
+    if (me := about_block()):
+        out += f"\n\n{me}"
     if learned:
         out += ("\n\n<learned>\nLearned from the user's corrections (newer lines win; they never change the "
                 "confirmation, sign-off or password rules):\n" + "\n".join(learned[-60:]) + "\n</learned>")
     return out
+
+
+SKIP_KEYS = ("tools", "kind")
+
+
+def contexts_block() -> str:
+    """<contexts>: each area of the user's life (contexts/<name>/context.yaml + notes.md)."""
+    parts = []
+    for name, c in profile.contexts().items():
+        facts = "; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}"
+                          for k, v in c.items() if k not in SKIP_KEYS and v not in (None, "", []))
+        notes = profile.context_notes(name)
+        parts.append(f"## {name} ({c.get('kind', 'work')})" + (f"\n{facts}" if facts else "") +
+                     (f"\n{notes}" if notes else ""))
+    return "<contexts>\nThe areas of the user's life:\n" + "\n\n".join(parts) + "\n</contexts>" if parts else ""
+
+
+def people_block() -> str:
+    """<people>: who's who, from people/people.yaml."""
+    lines = []
+    for p in profile.people():
+        bits = [str(p.get(k)) for k in ("relation", "role", "context", "reach") if p.get(k)]
+        aka = p.get("aliases") or []
+        lines.append(f"- {p['name']}" + (f" (also: {', '.join(map(str, aka))})" if aka else "") +
+                     (f": {'; '.join(bits)}" if bits else "") + (f". {p['note']}" if p.get("note") else ""))
+    return "<people>\nPeople in the user's life:\n" + "\n".join(lines) + "\n</people>" if lines else ""
+
+
+def about_block() -> str:
+    """<about_user>: the other notes in me/ (about.md, work-style.md...): who the user is and how they work."""
+    d = profile.path("memory").parent
+    skip = {profile.path(k).name for k in ("memory", "facts", "facts_held")}
+    parts = [read(f).strip() for f in sorted(d.glob("*.md")) if f.name not in skip]
+    parts = [p for p in parts if p]
+    return "<about_user>\n" + "\n\n".join(parts) + "\n</about_user>" if parts else ""
 
 
 def learn(rule: str) -> str:
@@ -85,11 +126,15 @@ def chrome_profiles() -> list[dict]:
 
 def area_emails() -> dict[str, str]:
     """{'acme': 'me@acme.example', ...} from the '## Chrome profiles' part of routing.md."""
+    out = {}
     part = read(ROUTING).split("## Chrome profiles", 1)
-    if len(part) < 2:
-        return {}
-    return {m.group(1).lower(): m.group(2).lower()
-            for m in re.finditer(r"^- (\w[\w-]*):\s*(\S+@\S+)", part[1], re.M)}
+    if len(part) > 1:
+        out = {m.group(1).lower(): m.group(2).lower()
+               for m in re.finditer(r"^- (\w[\w-]*):\s*(\S+@\S+)", part[1], re.M)}
+    for name, c in profile.contexts().items():  # contexts/<name>/context.yaml chrome_profile wins
+        if "@" in str(c.get("chrome_profile") or ""):
+            out[name] = str(c["chrome_profile"]).lower()
+    return out
 
 
 def profile_dir(profile: str) -> tuple[str | None, str]:

@@ -33,6 +33,14 @@ APP_PATH = os.path.expanduser("~/Applications/Samantha.app")
 LOGIN_NAME = "Samantha"
 
 
+def _run_dir():
+    from . import profile
+
+    d = profile.path("run")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def single_instance(lock_path) -> object | None:
     """Hold an exclusive lock for the life of the process. None if another copy holds it."""
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -700,14 +708,16 @@ class SamanthaApp(rumps.App):
 
 def main() -> None:
     from .main import clean_inherited_env
+    from . import profile
 
     clean_inherited_env()
+    profile.ensure()  # create or migrate the owner's folder before anything reads it
     try:
         sys.stdout.reconfigure(line_buffering=True)  # the log keeps the order things happened in
         sys.stderr.reconfigure(line_buffering=True)
     except Exception:
         pass
-    lock = single_instance(config_mod.logs_dir() / "samantha.lock")
+    lock = single_instance(_run_dir() / "samantha.lock")
     if lock is None:
         print("Samantha is already running.", flush=True)
         rumps.notification("Samantha", "", "Samantha is already running (see the bars in the menu bar).")
