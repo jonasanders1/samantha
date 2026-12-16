@@ -72,7 +72,7 @@ class Assistant:
 
         def worker_options(gate: Gate, resume: str | None, model: str | None = None):
             gate.worker, gate.write_roots, gate.auto_tools = True, write_roots, worker_auto
-            tools = samantha_tools() + context_tools(self.snapshot) + ui_tools()
+            tools = samantha_tools() + context_tools(self.snapshot) + ui_tools(who=gate.who)
             from . import routing
 
             own, other = routing.project_servers(gate.project)
@@ -88,7 +88,7 @@ class Assistant:
 
         def guard_options(gate: Gate):
             gate.dry_run = macos.DRY_RUN
-            tools = samantha_tools() + context_tools(self.snapshot) + task_tools(self.tasks) + ui_tools()
+            tools = samantha_tools() + context_tools(self.snapshot) + task_tools(self.tasks) + ui_tools(who="")
             return build_options(acfg, gate, guard_system_prompt(soul.enabled(acfg)), tools, acfg.get("guard_model"),
                                  partial=True, max_turns=int(acfg.get("guard_max_turns", 30)),
                                  setting_sources=acfg.get("guard_settings") or ["project"],
@@ -187,8 +187,15 @@ class Assistant:
             ask = ui_ask(call.tool, args)
             if ask and not self.conv.ask(ask):
                 return "The user said no."
-            res = instant.run_ui(call, app)
+            from . import acting
+
+            with acting.acting("Samantha (instant command)", acting.QUICK_WAIT_S, abort=uiax._check_abort):
+                res = instant.run_ui(call, app)
             note = uiax.take_notes()
+        except acting.Busy as e:
+            who = e.holder or "Another task"
+            self.conv.say(f"{who} is using the screen right now, so I didn't do that. Try again in a moment.")
+            return str(e)
         except uiax.Stopped as e:
             uiax.take_notes()
             return str(e)

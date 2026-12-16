@@ -1,5 +1,15 @@
 # Changes
 
+## One worker at a time on the mouse and keyboard (2026-12-16)
+
+- Background tasks still run side by side and Samantha stays free to talk, but only one of them drives the Mac's
+  UI at a time: every ui_ step that sends input (click, type, key, menu, scroll, draw, click_xy, fill, set, focus,
+  ui_do) and every instant command holds a file lock (flock in the run folder, so separate processes too; a crash
+  lets go at once). Reads (ui_look), opening apps, MCP tools, the shell and the web never wait for it.
+- A task that finds the screen taken waits in its own thread (up to 2 minutes, "Another task is using the
+  screen; waiting"); the guard and instant commands wait at most 5 s and then say who has the screen. Task lists
+  show who is using the screen and who waits. After Freefall's acting lock (MIT, see THIRD_PARTY_NOTICES.md).
+
 ## Confirmation pill at the control (2026-12-16)
 
 - When a UI step needs a yes (uiax.risk), a small pill in Samantha's look appears right at the button or field

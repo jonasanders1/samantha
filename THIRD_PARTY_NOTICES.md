@@ -8,6 +8,8 @@ Parts of Samantha are adapted from Freefall (https://github.com/walidboulanouar/
   (scroll, again / a little more, tabs, zoom, press, type, open), from `src/freefall/instant.py`.
 - `samantha/pill.py`: the confirmation pill at the target, after the ConfirmPill in
   `app/Sources/FreefallClient/UI/BuddyViews.swift` (without its countdown).
+- `samantha/acting.py`: one worker at a time on the mouse and keyboard (a file lock), after
+  `src/freefall/safety/acting.py` (with a short wait instead of refusing at once).
 
 ```
 MIT License

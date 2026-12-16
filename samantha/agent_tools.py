@@ -326,23 +326,39 @@ def hands_agents(cfg: dict) -> dict:
         prompt=HANDS_PROMPT, tools=HANDS_TOOLS, model=model, maxTurns=int(cfg.get("ui_max_turns", 25)))}
 
 
-def ui_tools() -> list:
-    """Use any Mac app: read its window (Accessibility), click, fill in, type, keys, menus, scroll (samantha.uiax)."""
+def ui_tools(who: str = "", wait_s: float | None = None) -> list:
+    """Use any Mac app: read its window (Accessibility), click, fill in, type, keys, menus, scroll (samantha.uiax).
+
+    Steps that send input hold the screen (samantha.acting): one worker at a time on the mouse and keyboard. who
+    names the worker ("Task <name>", "" for the guard); wait_s is how long it waits for another worker, in its
+    own thread (default: long for a task, short for the guard, who must stay free to talk)."""
     import asyncio
 
     from claude_agent_sdk import tool
 
-    from . import uiax
+    from . import acting, uiax
 
-    async def run(fn, *a, **k) -> dict:
+    wait = wait_s if wait_s is not None else (acting.WORKER_WAIT_S if who else acting.QUICK_WAIT_S)
+
+    def locked(fn, *a, **k) -> str:
+        waited_for: list[str] = []
+        with acting.acting(who, wait, on_wait=waited_for.append, abort=uiax._check_abort) as waited:
+            res = fn(*a, **k)
+        if waited_for:
+            res = f"(Waited {waited:.0f} s: another task was using the screen.)\n" + res
+        return res
+
+    async def run(fn, *a, act: bool = False, **k) -> dict:
         if fn in (uiax.type_text, uiax.set_value, uiax.fill, uiax.run_steps):
             no = hidden.refuse_typing(json.dumps(a, default=str))
             if no:
                 return _text(no)
         try:
-            res = await asyncio.to_thread(fn, *a, **k)
+            res = await asyncio.to_thread(locked, fn, *a, **k) if act else await asyncio.to_thread(fn, *a, **k)
             note = uiax.take_notes()  # an app that had to come forward: she says so out loud
             return _text(res + (f"\n\nNote: {note}" if note else ""))
+        except acting.Busy as e:
+            return _text(str(e))
         except uiax.Stopped as e:
             uiax.take_notes()
             return _text(str(e))
@@ -375,7 +391,7 @@ def ui_tools() -> list:
                 return res
             w = uiax.after(app_name, since)
             return res + ("\n\nWindow now:\n" + w if w else "\n(the window didn't change)" if since is not None else "")
-        return await run(go)
+        return await run(go, act=True)
 
     @tool("ui_do", "Do several UI steps in one call (much faster than one call per step), then see the window once. "
           "steps: list of {do: open|look|click|fill|set|focus|type|key|menu|scroll|draw|wait, ...}: open {app, "
@@ -390,7 +406,7 @@ def ui_tools() -> list:
               '"OK"}]; text steps like "click OK", "key cmd+n", "type hi", "fill Subject: Lunch" work too',
               "items": {"type": ["object", "string"]}}}, "required": ["steps"]})
     async def ui_do(a):
-        return await run(uiax.run_steps, a.get("app") or None, a.get("steps") or [])
+        return await run(uiax.run_steps, a.get("app") or None, a.get("steps") or [], act=True)
 
     @tool("ui_click", "Click/press a control by its id from ui_look (double: true to double-click). Send, Delete, "
           "Pay, Submit and the like ask the user first. The result shows the window afterwards if it changed.",
@@ -408,22 +424,23 @@ def ui_tools() -> list:
           obj({"field": S, "text": S, "app": S}, ["field", "text"]))
     async def ui_fill(a):
         return await run(uiax.fill, a.get("app") or None, a.get("field") or a.get("name") or "",
-                         a.get("text") if a.get("text") is not None else a.get("value", ""))
+                         a.get("text") if a.get("text") is not None else a.get("value", ""), act=True)
 
     @tool("ui_set", "Put text into a field by its id (replaces what's there; never password fields).",
           obj({"id": I, "text": S}, ["id", "text"]))
     async def ui_set(a):
-        return await run(uiax.set_value, a.get("id"), a.get("text") if a.get("text") is not None else a.get("value", ""))
+        return await run(uiax.set_value, a.get("id"), a.get("text") if a.get("text") is not None else a.get("value", ""),
+                         act=True)
 
     @tool("ui_focus", "Put the cursor in a control by its id (e.g. a message body before ui_type).",
           obj({"id": I}, ["id"]))
     async def ui_focus(a):
-        return await run(uiax.focus, a.get("id"))
+        return await run(uiax.focus, a.get("id"), act=True)
 
     @tool("ui_type", "Type text where the cursor is (app: bring that app to front first). New lines become "
           "Shift+Return so chat apps don't send.", obj({"text": S, "app": S}, ["text"]))
     async def ui_type(a):
-        return await run(uiax.type_text, a.get("text", ""), a.get("app") or None)
+        return await run(uiax.type_text, a.get("text", ""), a.get("app") or None, act=True)
 
     @tool("ui_key", "Press a key or shortcut: 'cmd+n', 'tab', 'escape', 'return', 'cmd+shift+4' (app: bring it to "
           "front first). Keys that send (Cmd+Return, Return in chat apps) ask the user first.",
@@ -440,13 +457,13 @@ def ui_tools() -> list:
     @tool("ui_scroll", "Scroll the front window (or over control id): direction up/down/left/right, amount lines.",
           obj({"direction": S, "amount": I, "id": I}))
     async def ui_scroll(a):
-        return await run(uiax.scroll, a.get("direction", "down"), int(a.get("amount") or 5), a.get("id"))
+        return await run(uiax.scroll, a.get("direction", "down"), int(a.get("amount") or 5), a.get("id"), act=True)
 
     @tool("ui_click_xy", "Last resort when ui_look shows nothing useful: click at screen point x,y (points, from a "
           "screenshot: its pixels are screen points).",
           obj({"x": {"type": "number"}, "y": {"type": "number"}, "double": {"type": "boolean"}}, ["x", "y"]))
     async def ui_click_xy(a):
-        return await run(uiax.click_xy, a.get("x"), a.get("y"), bool(a.get("double")))
+        return await run(uiax.click_xy, a.get("x"), a.get("y"), bool(a.get("double")), act=True)
 
     @tool("ui_draw", "Draw with the mouse, like a hand on a trackpad (a signature in Preview, a sketch): for each "
           "stroke, press at its first point, drag smoothly through the rest (a curve through them), release. "

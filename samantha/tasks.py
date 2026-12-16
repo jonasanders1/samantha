@@ -91,6 +91,16 @@ class Task:
         return f"{self.name}: {self.status} ({self.age()}){extra}"
 
 
+def _screen_status() -> str:
+    """Which task drives the Mac's UI now and which wait for it (samantha.acting), for task lists."""
+    try:
+        from . import acting
+
+        return acting.status()
+    except Exception:
+        return ""
+
+
 def describe_tool(name: str, inp: dict) -> str:
     """A short progress phrase from a tool call, no LLM needed."""
     inp = inp or {}
@@ -183,7 +193,8 @@ class TaskManager:
     def list(self) -> str:
         if not self.tasks:
             return "No tasks."
-        return "\n".join(t.summary() for t in self.tasks.values())
+        screen = _screen_status()
+        return "\n".join(t.summary() for t in self.tasks.values()) + (f"\nScreen: {screen}" if screen else "")
 
     def status(self, name: str) -> str:
         key = self._key(name)
@@ -191,7 +202,8 @@ class TaskManager:
             return f"No task matches '{name}'. Tasks: {self.list()}"
         t = self.tasks[key]
         full = f"\nFull final report:\n{t.full_result[:8000]}" if t.full_result else ""
-        return t.summary() + full
+        screen = _screen_status()
+        return t.summary() + (f"\nScreen: {screen}" if screen and t.name in screen else "") + full
 
     def rename(self, name: str, new_name: str) -> str:
         key = self._key(name)
