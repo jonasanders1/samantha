@@ -476,6 +476,13 @@ class Gate:
     async def decide(self, tool_name: str, tool_input: dict) -> tuple[bool, str]:
         from .routing import cross_project
 
+        if not self.who and (tool_input or {}).get("run_in_background"):
+            # The conversation's own session: a background job reports back later as a turn of its own, which
+            # would answer the user's next request in its place.
+            self.log.append((tool_name, "denied (background in the conversation)"))
+            return False, ("Not in the background here: run it now (it may take a while), or for long work start an "
+                           "Orbit task with start_task, which runs on its own and reports back.")
+
         blocked = cross_project(self.project, tool_name)
         if blocked:
             self.log.append((tool_name, "denied (other project's account)"))
@@ -647,12 +654,62 @@ def usage_cost(model: str | None, usage: dict | None) -> float:
             + p[2] * u.get("cache_creation_input_tokens", 0) + p[3] * u.get("output_tokens", 0)) / 1e6
 
 
+async def drain_stale(client, log: Callable[[str], Any] = print) -> int:
+    """Read off messages that are already waiting before a new request is sent.
+
+    The session can produce a turn nobody asked for right now: a subagent that went on in the background after
+    Esc reports back ("task notification") and the model answers that. Left in the stream, its reply would be
+    taken as the answer to the next request, and every answer after it would be one behind. If such a turn is
+    still running, it's stopped. Returns how many messages were dropped."""
+    rs = getattr(getattr(client, "_query", None), "_message_receive", None)
+    if rs is None:  # not the real SDK client (tests), or not connected
+        return 0
+    import anyio
+    from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
+    from claude_agent_sdk._internal.message_parser import parse_message
+
+    n, open_turn, said = 0, False, []
+    while True:
+        try:
+            data = rs.receive_nowait()
+        except anyio.WouldBlock:
+            break
+        except (anyio.EndOfStream, anyio.ClosedResourceError):
+            raise RuntimeError("the Claude session ended")
+        if data.get("type") in ("end", "error"):
+            raise RuntimeError("the Claude session ended")
+        n += 1
+        try:
+            msg = parse_message(data)
+        except Exception:  # noqa: BLE001 - an unknown message type is still part of the stray turn
+            msg = None
+        if isinstance(msg, ResultMessage):
+            open_turn = False
+        elif data.get("type") in ("assistant", "user", "stream_event"):
+            open_turn = True
+        if isinstance(msg, AssistantMessage):
+            said += [b.text for b in msg.content if isinstance(b, TextBlock) and b.text.strip()]
+    if open_turn:  # still answering something by itself: stop it and read it to its end
+        async def finish():
+            await client.interrupt()
+            async for m in client.receive_response():
+                if isinstance(m, AssistantMessage):
+                    said.extend(b.text for b in m.content if isinstance(b, TextBlock) and b.text.strip())
+        await asyncio.wait_for(finish(), 8)
+    if n:
+        text = re.sub(r"\s+", " ", " ".join(said)).strip()
+        log(f"[guard] dropped {n} stray message(s) from a turn nobody asked for" + (f": {text[:160]}" if text else ""))
+    return n
+
+
 async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | None = None,
                       on_tool: Callable[[str, dict], Any] | None = None,
-                      on_usage: Callable[[float], Any] | None = None) -> TurnResult:
+                      on_usage: Callable[[float], Any] | None = None, tasks: set | None = None) -> TurnResult:
     """Send one prompt and stream the answer. on_sentence gets speakable sentences as they arrive
-    (from partial messages when include_partial_messages is on, else per text block)."""
-    from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock, ToolUseBlock
+    (from partial messages when include_partial_messages is on, else per text block). `tasks` collects the ids
+    of subagents started in this turn and still running (so a stop can stop them too)."""
+    from claude_agent_sdk import (TERMINAL_TASK_STATUSES, AssistantMessage, ResultMessage, StreamEvent, TaskStartedMessage,
+                                  TextBlock, ToolUseBlock)
 
     t0 = time.perf_counter()
     res = TurnResult()
@@ -670,8 +727,15 @@ async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | N
                 if isinstance(r, Awaitable):
                     await r
 
+    await drain_stale(client)
     await client.query(prompt)
     async for msg in client.receive_response():
+        if tasks is not None and getattr(msg, "task_id", None):  # a subagent or background command
+            if isinstance(msg, TaskStartedMessage):
+                tasks.add(msg.task_id)
+            elif str(getattr(msg, "status", None) or getattr(getattr(msg, "patch", None), "get", lambda k: None)("status")
+                     or "") in TERMINAL_TASK_STATUSES:
+                tasks.discard(msg.task_id)
         if isinstance(msg, StreamEvent):
             ev = msg.event or {}
             if ev.get("type") == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":

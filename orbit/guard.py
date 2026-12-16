@@ -192,6 +192,7 @@ class Guard:
         self._lock = asyncio.Lock()
         self._session_cost = 0.0  # the SDK reports the session's running total; we log each turn's share
         self.idle_reset_s = float(cfg.get("guard_idle_reset_s", 1800))
+        self._tasks: set[str] = set()  # subagents of the current turn still running (stopped with the turn)
 
     async def _ensure(self):
         if self.client is not None and time.time() - self.last_used > self.idle_reset_s:
@@ -273,7 +274,7 @@ class Guard:
                     prompt = f"{soul.mode_line(self.cfg)}\n{prompt}"
                 res = await asyncio.wait_for(
                     stream_turn(client, prompt, on_sentence=self.conv.say,
-                                on_tool=lambda n, i: self.on_tool and self.on_tool(n, i)),
+                                on_tool=lambda n, i: self.on_tool and self.on_tool(n, i), tasks=self._tasks),
                     float(self.cfg.get("timeout_s", 300)))
                 if res.cost_usd is not None:
                     res.cost_usd, self._session_cost = max(0.0, res.cost_usd - self._session_cost), res.cost_usd
@@ -339,6 +340,14 @@ class Guard:
             return
 
         async def drain():
+            # A subagent stopped mid-turn would otherwise go on in the background and report back later as a
+            # turn of its own, which then answers the next request in place of its own reply.
+            for task_id in list(self._tasks):
+                try:
+                    await self.client.stop_task(task_id)
+                except Exception:  # noqa: BLE001 - already finished
+                    pass
+            self._tasks.clear()
             await self.client.interrupt()
             async for _ in self.client.receive_response():
                 pass
