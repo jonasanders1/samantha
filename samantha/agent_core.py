@@ -114,10 +114,12 @@ class Ask(str):
 
     details: str = ""
     explain: str = ""
+    target: tuple | None = None    # (x, y, w, h) on screen of the control a UI step would press (the pill)
+    action: str = ""               # what the pill says there: "Press Send"
 
-    def __new__(cls, spoken: str, details: str = "", explain: str = ""):
+    def __new__(cls, spoken: str, details: str = "", explain: str = "", target=None, action: str = ""):
         obj = super().__new__(cls, spoken)
-        obj.details, obj.explain = details, explain
+        obj.details, obj.explain, obj.target, obj.action = details, explain, target, action
         return obj
 
 
@@ -130,7 +132,10 @@ def ui_ask(tool: str, inp: dict, who: str = "", fallback: str = "") -> Ask | Non
     if not q:
         return None
     q = f"{who}: {q}" if who else q
-    return Ask(q, q, q)
+    from .pill import summary
+
+    rect, label = uiax.risk_target(tool, inp or {})
+    return Ask(q, q, q, target=rect if rect and len(rect) == 4 else None, action=summary(tool, inp or {}, label))
 
 
 def _who(who: str) -> str:

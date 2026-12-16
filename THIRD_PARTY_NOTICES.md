@@ -6,6 +6,8 @@ Parts of Samantha are adapted from Freefall (https://github.com/walidboulanouar/
 
 - `samantha/instant.py`: the grammar and strictness rules of the instant commands in the app in front
   (scroll, again / a little more, tabs, zoom, press, type, open), from `src/freefall/instant.py`.
+- `samantha/pill.py`: the confirmation pill at the target, after the ConfirmPill in
+  `app/Sources/FreefallClient/UI/BuddyViews.swift` (without its countdown).
 
 ```
 MIT License

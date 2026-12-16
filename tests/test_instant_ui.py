@@ -12,6 +12,9 @@ APPS = {"safari": "Safari", "google chrome": "Google Chrome", "slack": "Slack", 
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
+    from samantha.tools import macos
+
+    monkeypatch.setattr(macos, "DRY_RUN", False)  # another test may have left the dry run on
     instant._last_scroll[0] = None
     instant._apps_cache[:] = [1e18, APPS]  # never rescans the disk in tests
     yield

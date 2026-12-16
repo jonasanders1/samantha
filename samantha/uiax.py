@@ -723,6 +723,30 @@ def risk(tool: str, inp: dict) -> str | None:
     return None
 
 
+def risk_target(tool: str, inp: dict):
+    """((x, y, w, h) on screen, label) of what a risky step would press, for the confirmation pill; (None, "")
+    when there's no one place (a menu item, a key with no field focused)."""
+    inp = inp or {}
+    try:
+        if tool == "ui_click":
+            it = _item(inp.get("id"))
+            return _rect(it.el), it.label or ""
+        if tool == "ui_click_xy":
+            x, y = float(inp.get("x")), float(inp.get("y"))
+            return (x, y, 0.0, 0.0), label_at(x, y)
+        if tool == "ui_draw":
+            pts = draw_points(inp.get("strokes"), _draw_rect(inp.get("id"), inp.get("rect")))
+            if pts:
+                x, y = pts[0][0]
+                return (x, y, 0.0, 0.0), label_at(x, y)
+        if tool == "ui_key":
+            el = _focused_el(inp.get("app") or _front_name())
+            return (_rect(el) if el is not None else None), ""
+    except Exception:
+        pass
+    return None, ""
+
+
 def _focused_el(app_name: str):
     try:
         app, _ = running_app(app_name)

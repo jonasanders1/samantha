@@ -530,8 +530,11 @@ class SamanthaApp(rumps.App):
 
     def _on_question(self, q):
         """From the voice thread: show (or hide, q=None) the details of a yes/no question with buttons."""
+        from . import pill
+
         if q is None:
             self._asking = ""
+            pill.hide()  # answered any way (voice, card, pill, Esc): the pill at the control goes too
             self.ui(lambda: self._panel().hide())
             return
         self._asking = q.text
@@ -545,6 +548,8 @@ class SamanthaApp(rumps.App):
             r"Say yes or no|in the (Samantha|Samantha) window|details are", x)]
         sentence = " ".join(sentences[:2]) if (q.explain or "") != q.text else ""
         self.ui(lambda: self._panel().ask(q.text, q.details, answer, sentence=sentence))
+        if getattr(q, "target", None):  # a UI step: also a small "Press Send  Cancel  Yes" right at the control
+            pill.show(q.target, q.action or "Press this", answer)
 
     def _on_details(self, title: str, text: str):
         self.ui(lambda: self._panel().info(title, text))

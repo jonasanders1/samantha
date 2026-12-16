@@ -59,6 +59,8 @@ class Question:
     done: threading.Event = field(default_factory=threading.Event)
     details: str = ""      # shown on screen (exact command, file, message)
     explain: str = ""      # said when the owner asks "what is it?"
+    target: tuple | None = None   # a UI step's control on screen: the confirmation pill is shown there
+    action: str = ""              # what the pill says: "Press Send"
 
 
 class Conversation:
@@ -89,7 +91,8 @@ class Conversation:
     def ask(self, question: str, timeout: float = 120) -> bool:
         """Blocking yes/no question. False if unanswered."""
         q = Question(str(question), details=getattr(question, "details", ""),
-                     explain=getattr(question, "explain", ""))
+                     explain=getattr(question, "explain", ""), target=getattr(question, "target", None),
+                     action=getattr(question, "action", ""))
         self._questions.put(q)
         self.attention.set()
         q.done.wait(timeout)

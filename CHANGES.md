@@ -1,5 +1,12 @@
 # Changes
 
+## Confirmation pill at the control (2026-12-16)
+
+- When a UI step needs a yes (uiax.risk), a small pill in Samantha's look appears right at the button or field
+  she is about to press ("Press Send", Cancel, Yes). No countdown, nothing runs by itself; voice yes/no and the
+  floating question card work as before, and the pill closes when the question is answered any way. After
+  Freefall's ConfirmPill (MIT, see THIRD_PARTY_NOTICES.md).
+
 ## Instant commands in the app in front (2026-12-16)
 
 - No model for: scroll up/down [N] / a bit / a lot, "again" and "a little more" (the last scroll, or half of it,
