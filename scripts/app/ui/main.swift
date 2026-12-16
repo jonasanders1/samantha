@@ -160,6 +160,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// One-shot location lookups for the brain (Location.swift): answer and exit, no UI and no brain.
+switch CommandLine.arguments.dropFirst().first {
+case "--locate":
+    NSApplication.shared.setActivationPolicy(.accessory)  // an app context for macOS's Allow prompt; no windows
+    exit(Locator.run())
+case "--location-status": exit(Locator.status())
+default: break
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let delegate = AppDelegate()

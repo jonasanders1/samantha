@@ -19,6 +19,7 @@ swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14" -o "$APP/Contents
 swiftc -O -o "$APP/Contents/MacOS/orbit-capture" scripts/app/orbit_capture.swift
 # App icon: logo "Drifting rings" (orbit/brand.py) at every size.
 .venv/bin/python -c "from pathlib import Path; from orbit.brand import write_icns; write_icns(Path('$APP/Contents/Resources/Orbit.icns'))"
+# Not sandboxed and no hardened runtime, so Location Services needs no entitlement: the NSLocation* texts are enough.
 cat > "$APP/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -37,6 +38,8 @@ cat > "$APP/Contents/Info.plist" <<PL
   <key>NSMicrophoneUsageDescription</key><string>Orbit listens for your voice commands. Audio stays on this Mac.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Orbit uses what your Mac is playing (videos, music) to filter it out of the microphone, so it only hears you. Nothing is recorded or sent anywhere.</string>
   <key>NSCameraUsageDescription</key><string>Hand mode (only when you turn it on): Orbit watches your hand to move windows. Frames are read on this Mac and never kept or sent.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Orbit tells you where your Mac is when you ask.</string>
+  <key>NSLocationUsageDescription</key><string>Orbit tells you where your Mac is when you ask.</string>
   <key>NSAppleEventsUsageDescription</key><string>Orbit controls apps like Notes, Spotify and System Events when you ask it to.</string>
 </dict></plist>
 PL
