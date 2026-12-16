@@ -112,7 +112,7 @@ def _flipped_class():
     return _FLIPPED[0]
 
 
-STAGE_SHADES = ["#c4560b", _brand.COLORS["accent"], "#ffd3b0", "#4a4752"]  # deep, light, REM, awake: shades of the accent
+STAGE_SHADES = ["#c4560b", _brand.COLORS["accent"], "#ffd3b0", "#4a4a4a"]  # deep, light, REM, awake: shades of the accent
 
 
 def _minutes(v: str) -> float:

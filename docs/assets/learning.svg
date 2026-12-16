@@ -1,32 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 330" width="1200" height="330" font-family="-apple-system, BlinkMacSystemFont, Inter, Segoe UI, Helvetica, Arial, sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c86a6"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7cc49a"/></marker></defs>
-<rect width="1200" height="330" rx="24" fill="#121216"/><rect x=".5" y=".5" width="1199" height="329" rx="23.5" fill="none" stroke="#2d2c34"/>
+<rect width="1200" height="330" rx="24" fill="#141414"/><rect x=".5" y=".5" width="1199" height="329" rx="23.5" fill="none" stroke="#2f2f2f"/>
 <text x="40" y="52" fill="#f0a77e" font-size="13" font-weight="700" letter-spacing="1.6">HOW SHE LEARNS FROM A MISS</text>
-<rect x="40" y="80" width="206" height="120" rx="14" fill="#1d1d22" stroke="#2d2c34"/>
+<rect x="40" y="80" width="206" height="120" rx="14" fill="#1e1e1e" stroke="#2f2f2f"/>
 <circle cx="70" cy="110" r="13" fill="#ff7a1a" opacity=".18"/><text x="70" y="115" fill="#ff7a1a" font-size="14" font-weight="700" text-anchor="middle">1</text>
 <text x="92" y="116" fill="#ffffff" font-size="18" font-weight="650">You ask</text>
 <text x="58" y="152" fill="#c9c5be" font-size="13.5">every request is kept</text>
 <text x="58" y="172" fill="#c9c5be" font-size="13.5">as an episode</text>
 <path d="M249 140H267" stroke="#8c86a6" stroke-width="2" marker-end="url(#a)"/>
-<rect x="270" y="80" width="206" height="120" rx="14" fill="#1d1d22" stroke="#2d2c34"/>
+<rect x="270" y="80" width="206" height="120" rx="14" fill="#1e1e1e" stroke="#2f2f2f"/>
 <circle cx="300" cy="110" r="13" fill="#e5847a" opacity=".18"/><text x="300" y="115" fill="#e5847a" font-size="14" font-weight="700" text-anchor="middle">2</text>
 <text x="322" y="116" fill="#ffffff" font-size="18" font-weight="650">It misses</text>
 <text x="288" y="152" fill="#c9c5be" font-size="13.5">you stop it, correct its</text>
 <text x="288" y="172" fill="#c9c5be" font-size="13.5">(“no, I meant…”), or ask again</text>
 <path d="M479 140H497" stroke="#8c86a6" stroke-width="2" marker-end="url(#a)"/>
-<rect x="500" y="80" width="206" height="120" rx="14" fill="#1d1d22" stroke="#2d2c34"/>
+<rect x="500" y="80" width="206" height="120" rx="14" fill="#1e1e1e" stroke="#2f2f2f"/>
 <circle cx="530" cy="110" r="13" fill="#f0a77e" opacity=".18"/><text x="530" y="115" fill="#f0a77e" font-size="14" font-weight="700" text-anchor="middle">3</text>
 <text x="552" y="116" fill="#ffffff" font-size="18" font-weight="650">A lesson</text>
 <text x="518" y="152" fill="#c9c5be" font-size="13.5">Haiku writes one firm rule</text>
 <text x="518" y="172" fill="#c9c5be" font-size="13.5">and the words that trigger it</text>
 <path d="M709 140H727" stroke="#8c86a6" stroke-width="2" marker-end="url(#a)"/>
-<rect x="730" y="80" width="206" height="120" rx="14" fill="#1d1d22" stroke="#2d2c34"/>
+<rect x="730" y="80" width="206" height="120" rx="14" fill="#1e1e1e" stroke="#2f2f2f"/>
 <circle cx="760" cy="110" r="13" fill="#f6c7ad" opacity=".18"/><text x="760" y="115" fill="#f6c7ad" font-size="14" font-weight="700" text-anchor="middle">4</text>
 <text x="782" y="116" fill="#ffffff" font-size="18" font-weight="650">Safety check</text>
 <text x="748" y="152" fill="#c9c5be" font-size="13.5">rules that weaken a send,</text>
 <text x="748" y="172" fill="#c9c5be" font-size="13.5">delete or pay ask are held</text>
 <path d="M939 140H957" stroke="#8c86a6" stroke-width="2" marker-end="url(#a)"/>
-<rect x="960" y="80" width="206" height="120" rx="14" fill="#1d1d22" stroke="#2d2c34"/>
+<rect x="960" y="80" width="206" height="120" rx="14" fill="#1e1e1e" stroke="#2f2f2f"/>
 <circle cx="990" cy="110" r="13" fill="#7cc49a" opacity=".18"/><text x="990" y="115" fill="#7cc49a" font-size="14" font-weight="700" text-anchor="middle">5</text>
 <text x="1012" y="116" fill="#ffffff" font-size="18" font-weight="650">Next time</text>
 <text x="978" y="152" fill="#c9c5be" font-size="13.5">the rule sits right before</text>

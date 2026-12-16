@@ -15,9 +15,9 @@
       @media (prefers-reduced-motion: reduce) { .r { animation: none; } }
     </style>
   </defs>
-  <rect width="1280" height="420" rx="28" fill="#121216"/>
+  <rect width="1280" height="420" rx="28" fill="#141414"/>
   <rect width="1280" height="420" rx="28" fill="url(#glow)"/>
-  <rect x="0.5" y="0.5" width="1279" height="419" rx="27.5" fill="none" stroke="#2d2c34"/>
+  <rect x="0.5" y="0.5" width="1279" height="419" rx="27.5" fill="none" stroke="#2f2f2f"/>
   <g fill="none" stroke="#ff7a1a" stroke-width="7" transform="translate(150 50) scale(5)">
     <circle cx="32" cy="32" r="27" stroke-width="1.6"/>
     <circle class="r r2" cx="37.66" cy="37.66" r="19" stroke-width="1.6"/>
@@ -29,11 +29,11 @@
     <text x="524" y="232" fill="#c9c5be" font-size="28">A voice for your Mac, with Claude Code as the brain.</text>
     <text x="524" y="270" fill="#a29e97" font-size="21">Talk in English or Norwegian. It does the work, and asks before it sends.</text>
     <g font-size="17" font-weight="600">
-      <rect x="524" y="306" width="150" height="38" rx="19" fill="#1d1d22" stroke="#2d2c34"/>
+      <rect x="524" y="306" width="150" height="38" rx="19" fill="#1e1e1e" stroke="#2f2f2f"/>
       <text x="599.0" y="331" fill="#ff7a1a" text-anchor="middle">Hey Orbit</text>
-      <rect x="686" y="306" width="236" height="38" rx="19" fill="#1d1d22" stroke="#2d2c34"/>
+      <rect x="686" y="306" width="236" height="38" rx="19" fill="#1e1e1e" stroke="#2f2f2f"/>
       <text x="804.0" y="331" fill="#7cc49a" text-anchor="middle">Speech stays on-device</text>
-      <rect x="934" y="306" width="204" height="38" rx="19" fill="#1d1d22" stroke="#2d2c34"/>
+      <rect x="934" y="306" width="204" height="38" rx="19" fill="#1e1e1e" stroke="#2f2f2f"/>
       <text x="1036.0" y="331" fill="#f0a77e" text-anchor="middle">Learns from misses</text>
     </g>
   </g>

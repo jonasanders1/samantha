@@ -7,10 +7,10 @@ from pathlib import Path
 NAME = "Orbit"
 
 COLORS = {
-    "bg": "#121216", "card": "#1d1d22", "border": "#2d2c34", "strip": "#26252b",
+    "bg": "#141414", "card": "#1e1e1e", "border": "#2f2f2f", "strip": "#272727",
     "text": "#ffffff", "text2": "#f2f0ec", "secondary": "#c9c5be", "secondary2": "#b9b5ae", "hint": "#a29e97",
-    "code_bg": "#15151a", "code": "#ffc9a0", "accent": "#ff7a1a", "on_accent": "#16141f",
-    "waiting": "#f0a77e", "done": "#7cc49a", "idle": "#6b6873", "button_border": "#3a3942", "button_text": "#e6e3dd",
+    "code_bg": "#171717", "code": "#ffc9a0", "accent": "#ff7a1a", "on_accent": "#161616",
+    "waiting": "#f0a77e", "done": "#7cc49a", "idle": "#6e6e6e", "button_border": "#3b3b3b", "button_text": "#e6e3dd",
     "failed": "#e5847a",
 }
 

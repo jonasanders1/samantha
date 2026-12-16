@@ -101,8 +101,8 @@ a { color: ACCENT; text-decoration: none; }
 code { font-family: 'SF Mono', Menlo; font-size: 12px; color: CODE; }
 table { border-collapse: collapse; margin: 4px 0 8px 0; }
 th { color: #a29e97; font-weight: 600; font-size: 12px; text-align: left; padding: 3px 10px 3px 0;
-     border-bottom: 1px solid #2d2c34; }
-td { padding: 3px 10px 3px 0; border-bottom: 1px solid #26252b; }
+     border-bottom: 1px solid #2f2f2f; }
+td { padding: 3px 10px 3px 0; border-bottom: 1px solid #272727; }
 """
 CSS = CSS.replace("ACCENT", _brand.COLORS["accent"]).replace("CODE", _brand.COLORS["code"])  # the brand's, one place
 
