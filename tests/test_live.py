@@ -85,7 +85,8 @@ def test_disabled_feed_tracks_state_but_draws_nothing():
 
 
 def test_friendly_fallback():
-    assert friendly("mcp__x__do_something_odd") == "Working on it…"
+    assert friendly("mcp__x__do_something_odd") == "Using X…"
+    assert friendly("mcp__1abe686d-dc13-4069-b050-048dda670cd6__exec") == "On it…"   # no raw ids
     assert friendly("mcp__claude_ai_Slack__slack_read_channel") == "Looking in Slack…"
     assert friendly("mcp__claude_ai_Slack__slack_send_message") == "Getting the message ready…"
 
@@ -143,3 +144,36 @@ def test_news_after_a_finished_turn_starts_fresh():
     assert f.state.you == "" and f.state.reply == ["Parcels check is done."] and f.state.finished == 0.0
     f.idle()
     assert f.state.finished > 0
+
+
+import re  # noqa: E402
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("tool,text", [
+    ("mcp__samantha__spotify_playlist", "Making the playlist…"),
+    ("mcp__paper__add_slide", "Making it in Paper…"),
+    ("mcp__paper__get_deck", "Looking in Paper…"),
+    ("mcp__claude_ai_Gmail__search_threads", "Checking your mail…"),
+    ("mcp__samantha__ui_click", "Working on your Mac…"),
+    ("mcp__samantha__start_task", "Starting a background task…"),
+])
+def test_status_is_one_calm_line_without_tool_names(tool, text):
+    s = friendly(tool)
+    assert s == text
+    assert "·" not in s and "_" not in s and "mcp" not in s.lower()
+    words = re.findall(r"\w+", s.lower())
+    assert len(words) == len(set(words))          # no repeated words
+
+
+def test_status_belongs_to_the_current_request():
+    feed = LiveFeed()
+    feed.heard("make a playlist")
+    feed.tool("mcp__samantha__spotify_playlist")
+    feed.done()
+    feed.listening()
+    feed.heard("make the Acme deck")
+    assert feed.state.status == "Thinking…" and feed.state.tool == "" and feed.state.steps == 0
+    feed.tool("mcp__paper__add_slide")
+    assert feed.state.status == "Making it in Paper…"

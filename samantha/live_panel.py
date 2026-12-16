@@ -412,9 +412,7 @@ class LivePanel:
             elif s.mode == "waiting":
                 text, tint = s.status, "text"
             else:
-                text, tint = s.status or "Thinking…", "#8f8b85"
-                if s.tool:
-                    text = f"{text}  ·  {s.tool}"  # which tool, e.g. "Gmail · search threads"
+                text, tint = s.status or "Thinking…", "#8f8b85"  # one calm line, no tool names
             self.her.setStringValue_(text)
             self.her.setTextColor_(color(tint))
             h = self.her.cell().cellSizeForBounds_(NSMakeRect(0, 0, TEXT_W, 10000)).height
@@ -426,8 +424,9 @@ class LivePanel:
         self.bars.setFrame_(NSMakeRect(x + 26 + 12, y, 12 * 7, 26))
         dot_tint, label, hint = {
             "listening": ("accent", f"Listening · {_clock(time.time() - s.started)}", "Right ⌘ to send"),
-            "thinking": ("idle", {"easy": "Thinking", "normal": "Working", "hard": "Working hard"}.get(s.effort, "Thinking")
-                         + (f" · step {s.steps}" if s.steps else ""), "Right ⌘ to cancel"),
+            "thinking": ("idle", {"easy": "Thinking", "normal": "Working", "hard": "Working hard"}.get(s.effort,
+                                                                                                    "Thinking"),
+                         "Right ⌘ to cancel"),
             "waiting": ("waiting", "Needs your OK", "Yes / No on the card, or tap and say it"),
             "responding": ("done", "Done" if s.finished else "Speaking",
                            "Click for the full answer" if s.finished else "Right ⌘ to interrupt"),

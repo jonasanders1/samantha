@@ -575,10 +575,10 @@ class SamanthaApp(rumps.App):
         self.ui(lambda: self._panel().info(title, text))
 
     def _tool_title(self, live) -> None:
-        """The menu's first line names what she's doing: 'Samantha · Checking your mail (Gmail · search, step 2)'."""
+        """The menu's first line names what she's doing: 'Samantha · Checking your mail'."""
         title = LABELS["thinking"]
-        if live is not None and live.tool:
-            title = f"Samantha · {live.status.rstrip('…')} ({live.tool}, step {live.steps})"
+        if live is not None and live.tool and live.status:
+            title = f"Samantha · {live.status.rstrip('…')}"
         if self.state_item.title != title:
             self.state_item.title = title
 

@@ -80,3 +80,14 @@ def test_no_layout_shift_between_talking_and_typing(text):
     # the spoken line carries a caret while listening; the same words take the same lines
     assert tf.size.height == L.you_height(text)
     assert typed.win.frame().size.height == spoken.win.frame().size.height
+
+
+def test_the_live_window_shows_one_status_line_and_a_quiet_footer():
+    lp = _panel()
+    feed = LiveFeed(on_change=lp.show)
+    feed.listening()
+    feed.heard("Make the Acme deck")
+    feed.tool("mcp__paper__get_deck")
+    feed.tool("mcp__paper__add_slide")
+    assert str(lp.her.stringValue()) == "Making it in Paper…"
+    assert str(lp.status.stringValue()) == "Working"            # no "· step 2"

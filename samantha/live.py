@@ -23,19 +23,48 @@ FRIENDLY = [  # tool name pattern -> what the status line says while the guard w
     (r"learning_report", "Looking at how I'm doing…"), (r"tidy_learning", "Tidying what I learned…"),
     (r"^Read$|Grep|Glob", "Reading…"), (r"^Bash$", "Running a command…"),
 ]
+# no rule above: a calm line from the tool's own verb, with the app ("Adding a slide in Paper…")
+VERBS = [
+    (r"^(get|list|read|search|find|fetch|query|look|check|view|show)", "Looking in {app}…", "Looking it up…"),
+    (r"^(create|add|new|insert|make|build|write|draft|generate|upload)", "Making it in {app}…", "Making it…"),
+    (r"^(update|edit|set|change|move|rename|replace|patch|save)", "Updating {app}…", "Updating it…"),
+    (r"^(delete|remove|trash|archive|clear)", "Tidying up in {app}…", "Tidying up…"),
+    (r"^(send|post|reply|share|publish)", "Getting it ready in {app}…", "Getting it ready…"),
+    (r"^(ui_|click|type|press|key|scroll|open)", "Working in {app}…", "Working on your Mac…"),
+]
 
 
 def friendly(tool_name: str) -> str:
+    """What she's doing, in a few calm words: no tool or server names ("Making the playlist…")."""
     short = tool_name.split("__")[-1]
     for pat, text in FRIENDLY:
         if re.search(pat, short, re.I) or re.search(pat, tool_name, re.I):
             return text
-    return "Working on it…"
+    app = app_name(tool_name)
+    for pat, with_app, plain in VERBS:
+        if re.search(pat, short, re.I):
+            return with_app.format(app=app) if app else plain
+    return f"Using {app}…" if app else "On it…"
 
 
 APP_NAMES = {"gmail": "Gmail", "google_calendar": "Calendar", "calendar": "Calendar", "slack": "Slack",
              "linear": "Linear", "spotify": "Spotify", "sentry": "Sentry", "notion": "Notion", "figma": "Figma",
              "playwright": "Browser", "imap_mail": "Mail", "garmin": "Garmin", "drive": "Drive", "posthog": "PostHog"}
+
+
+def app_name(tool_name: str) -> str:
+    """The app a tool works in, as people say it ("Gmail", "Paper"), or "" (her own tools, built-ins)."""
+    parts = tool_name.split("__")
+    if len(parts) < 3:
+        return ""
+    server, short = parts[1], parts[-1]
+    known = next((v for k, v in APP_NAMES.items() if k in server.lower() or short.lower().startswith(k)), None)
+    if known:
+        return known
+    if server == "samantha" or re.fullmatch(r"[0-9a-f-]{20,}", server):
+        return ""
+    name = re.sub(r"^claude_ai_", "", server).replace("_", " ").replace("-", " ").strip()
+    return name[:1].upper() + name[1:] if name else ""
 
 
 def tool_label(tool_name: str) -> str:
