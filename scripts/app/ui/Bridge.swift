@@ -1,4 +1,4 @@
-// The pipe to Samantha's brain (samantha/ui_bridge.py): one JSON object per line, both ways.
+// The pipe to Orbit's brain (orbit/ui_bridge.py): one JSON object per line, both ways.
 // Reading happens on its own thread; every message is handled on the main thread right away (no timer, no queue).
 import Foundation
 

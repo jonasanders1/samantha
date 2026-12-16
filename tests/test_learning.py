@@ -8,7 +8,7 @@ import pytest
 
 from test_v2 import loop  # noqa: F401  (fixture)
 
-from samantha import episodes, learn, lessons, profile, routing, skills
+from orbit import episodes, learn, lessons, profile, routing, skills
 
 
 @pytest.fixture(autouse=True)
@@ -64,12 +64,12 @@ def test_backfill_reads_the_old_guard_csv(tmp_path):
     p = tmp_path / "guard.csv"
     p.write_text("time,request,seconds,first_sentence_s,cost_usd,turns,tools,reply,error\n"
                  "2026-12-12T22:10:25,What time is it?,3.4,1.34,0.07,1,,It's 22:10.,\n"
-                 "2026-12-12T22:11:00,Open Linear,5,1,0.1,2,mcp__samantha__open_url,,cancelled\n")
+                 "2026-12-12T22:11:00,Open Linear,5,1,0.1,2,mcp__orbit__open_url,,cancelled\n")
     assert episodes.backfill(p) == 2
     assert episodes.backfill(p) == 0  # only once
     eps = episodes.label(episodes.load())
     assert [e["outcome"] for e in eps] == ["success", "cancelled"]
-    assert eps[1]["tools"] == ["mcp__samantha__open_url"]
+    assert eps[1]["tools"] == ["mcp__orbit__open_url"]
 
 
 def test_lessons_dedupe_replace_and_hold():
@@ -98,7 +98,7 @@ def test_matching_lessons_reach_the_prompt():
 
 def test_reflection_learns_from_a_correction_and_saves_a_replay_case():
     t = datetime.now()
-    prev = ep("open linear", t, tools=["mcp__samantha__open_url"])
+    prev = ep("open linear", t, tools=["mcp__orbit__open_url"])
     cur = ep("no, in my acme chrome profile", t + timedelta(seconds=15), tools=["a", "b"])
     asked = []
 
@@ -210,7 +210,7 @@ def test_failed_tool_calls_are_captured():
     from claude_agent_sdk.types import ToolResultBlock, ToolUseBlock
     from test_v2 import FakeClient, result, AssistantMessage, TextBlock
 
-    from samantha.agent_core import stream_turn
+    from orbit.agent_core import stream_turn
 
     c = FakeClient([AssistantMessage(content=[ToolUseBlock(id="t1", name="mcp__mail__recent", input={})], model="m"),
                     UserMessage(content=[ToolResultBlock(tool_use_id="t1", content="Connection   timed out",
@@ -221,7 +221,7 @@ def test_failed_tool_calls_are_captured():
 
 
 def test_replay_asks_again_and_judges():
-    from samantha import improve
+    from orbit import improve
 
     lessons.add_replay_case({"request": "open linear", "reply": "Opened Linear."},
                             {"request": "no, in the acme profile"}, {"text": "Linear opens in Acme"})

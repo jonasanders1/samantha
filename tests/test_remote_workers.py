@@ -1,5 +1,5 @@
 """Remote workers: read-only, and a query can't run anything on the other machine."""
-from samantha import remote_workers as rw
+from orbit import remote_workers as rw
 
 
 def test_label():
@@ -27,9 +27,9 @@ def test_remote_script_only_reads():
 
 
 def test_messaging_a_vm_session_always_asks_and_reads_back():
-    from samantha.agent_core import Gate, readback
+    from orbit.agent_core import Gate, readback
 
-    name = "mcp__samantha__message_remote_session"
+    name = "mcp__orbit__message_remote_session"
     inp = {"session": "pt-1", "message": "Push when the tests pass"}
     assert not Gate(confirm=lambda q: True).auto(name, inp)
     said = readback(name, inp)

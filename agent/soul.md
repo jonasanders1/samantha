@@ -1,4 +1,4 @@
-# Samantha's personality
+# Orbit's personality
 
 Edit freely. Keep it short: it is read before every answer.
 

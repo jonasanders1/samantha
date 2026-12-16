@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from samantha import garmin
+from orbit import garmin
 
 
 @pytest.fixture(autouse=True)
@@ -79,10 +79,10 @@ def test_tokens_go_to_the_keychain_through_stdin_not_argv():
 def test_the_tool_is_read_only_and_never_asks():
     import asyncio
 
-    from samantha.agent_core import Gate
-    from samantha.tools import TOOLS
+    from orbit.agent_core import Gate
+    from orbit.tools import TOOLS
 
     assert "garmin" in TOOLS and TOOLS["garmin"].confirm is None
     asked = []
-    ok = asyncio.run(Gate(confirm=lambda q: asked.append(q) or False).decide("mcp__samantha__garmin", {"what": "hrv"}))
+    ok = asyncio.run(Gate(confirm=lambda q: asked.append(q) or False).decide("mcp__orbit__garmin", {"what": "hrv"}))
     assert ok[0] and asked == []

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from samantha import context, routing
+from orbit import context, routing
 
 
 @pytest.fixture(autouse=True)
@@ -69,7 +69,7 @@ def test_profile_email_when_chrome_list_unreadable(files, monkeypatch):
 def test_accounts_cannot_cross_projects():
     import asyncio
 
-    from samantha.agent_core import Gate
+    from orbit.agent_core import Gate
 
     assert routing.owner_of("mcp__claude_ai_Sentry__search_issues") == "globex"
     assert routing.owner_of("mcp__sentry-acme__search_issues") == "acme"

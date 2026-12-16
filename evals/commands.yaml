@@ -2,7 +2,7 @@
 # expect.tool: the tool that must be called (or "none" for a plain answer).
 # expect.args: argument checks. A string matches case-insensitively as a substring;
 #              a number must match exactly; a list means "any of these".
-# Run: python -m samantha.eval   (tools are dry-run, nothing happens on the Mac)
+# Run: python -m orbit.eval   (tools are dry-run, nothing happens on the Mac)
 
 - say: open safari
   expect: {tool: open_app, args: {name: safari}}

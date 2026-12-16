@@ -12,7 +12,7 @@ import pytest
 pytest.importorskip("livekit")
 pytest.importorskip("scipy")
 
-from samantha.capture import CHUNK, Decimator, EchoCancelledMic, EchoCanceller, _db  # noqa: E402
+from orbit.capture import CHUNK, Decimator, EchoCancelledMic, EchoCanceller, _db  # noqa: E402
 
 
 def test_decimator_blockwise_matches_and_filters():
@@ -50,7 +50,7 @@ def test_echo_canceller_removes_the_macs_audio():
 FAKE = textwrap.dedent("""\
     import sys, numpy as np
     rate = 48000
-    sys.stdout.buffer.write(b"SAMANTHA-CAPTURE 48000\\n"); sys.stdout.flush()
+    sys.stdout.buffer.write(b"ORBIT-CAPTURE 48000\\n"); sys.stdout.flush()
     rng = np.random.default_rng(0)
     for i in range(300):  # 3 s of 10 ms blocks: mic hears a quiet tone, the Mac plays nothing
         t = (np.arange(480) + i * 480) / rate
@@ -61,7 +61,7 @@ FAKE = textwrap.dedent("""\
 
 
 def test_helper_protocol(tmp_path):
-    helper = tmp_path / "samantha-capture"
+    helper = tmp_path / "orbit-capture"
     helper.write_text(f"#!{sys.executable}\n" + FAKE)
     helper.chmod(helper.stat().st_mode | stat.S_IEXEC)
     mic = EchoCancelledMic(blocksize=512, helper=str(helper))
@@ -78,8 +78,8 @@ def test_helper_protocol(tmp_path):
 
 
 def test_helper_failure_is_reported(tmp_path):
-    helper = tmp_path / "samantha-capture"
-    helper.write_text("#!/bin/sh\necho 'samantha-capture: no input device' >&2\nexit 1\n")
+    helper = tmp_path / "orbit-capture"
+    helper.write_text("#!/bin/sh\necho 'orbit-capture: no input device' >&2\nexit 1\n")
     os.chmod(helper, 0o755)
     with pytest.raises(RuntimeError, match="no input device|didn't start|failed"):
         EchoCancelledMic(helper=str(helper)).start(timeout=3)

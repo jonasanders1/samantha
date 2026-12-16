@@ -10,8 +10,8 @@
 <path d="M249 140H267" stroke="#8c86a6" stroke-width="2" marker-end="url(#a)"/>
 <rect x="270" y="80" width="206" height="120" rx="14" fill="#1d1d22" stroke="#2d2c34"/>
 <circle cx="300" cy="110" r="13" fill="#e5847a" opacity=".18"/><text x="300" y="115" fill="#e5847a" font-size="14" font-weight="700" text-anchor="middle">2</text>
-<text x="322" y="116" fill="#ffffff" font-size="18" font-weight="650">She misses</text>
-<text x="288" y="152" fill="#c9c5be" font-size="13.5">you stop her, correct her</text>
+<text x="322" y="116" fill="#ffffff" font-size="18" font-weight="650">It misses</text>
+<text x="288" y="152" fill="#c9c5be" font-size="13.5">you stop it, correct its</text>
 <text x="288" y="172" fill="#c9c5be" font-size="13.5">(“no, I meant…”), or ask again</text>
 <path d="M479 140H497" stroke="#8c86a6" stroke-width="2" marker-end="url(#a)"/>
 <rect x="500" y="80" width="206" height="120" rx="14" fill="#1d1d22" stroke="#2d2c34"/>

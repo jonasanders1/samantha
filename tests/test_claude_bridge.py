@@ -9,12 +9,12 @@ pytest.importorskip("claude_agent_sdk")
 
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock  # noqa: E402
 
-from samantha import claude_bridge as cb  # noqa: E402
-from samantha.llm import Brain, direct_claude_request  # noqa: E402
-from samantha.tools import ToolCall, dispatch, macos  # noqa: E402
-from samantha.tools import claude as claude_tool  # noqa: E402
-from samantha.tools.macos import ActionError  # noqa: E402
-from samantha.tools.media import spotify_uri  # noqa: E402
+from orbit import claude_bridge as cb  # noqa: E402
+from orbit.llm import Brain, direct_claude_request  # noqa: E402
+from orbit.tools import ToolCall, dispatch, macos  # noqa: E402
+from orbit.tools import claude as claude_tool  # noqa: E402
+from orbit.tools.macos import ActionError  # noqa: E402
+from orbit.tools.media import spotify_uri  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -74,9 +74,9 @@ def make_bridge(tmp_path, **fake):
     ("mcp__superset__sessions_send", False),
     ("mcp__claude_ai_Linear__save_issue", False),
     ("Bash", False), ("Edit", False), ("Write", False),
-    ("mcp__samantha__set_volume", True), ("mcp__samantha__spotify_play_uri", True),
-    ("mcp__samantha__list_claude_sessions", True),
-    ("mcp__samantha__quit_app", False), ("mcp__samantha__message_claude_session", False),
+    ("mcp__orbit__set_volume", True), ("mcp__orbit__spotify_play_uri", True),
+    ("mcp__orbit__list_claude_sessions", True),
+    ("mcp__orbit__quit_app", False), ("mcp__orbit__message_claude_session", False),
 ])
 def test_is_read_only(name, ok):
     assert cb.is_read_only(name) is ok

@@ -1,4 +1,4 @@
-# Who Samantha works for. Samantha copies this to ~/Library/Application Support/Samantha/me/profile.yaml on first
+# Who Orbit works for. Orbit copies this to ~/Library/Application Support/Orbit/me/profile.yaml on first
 # start; edit that copy (never put your own details in the repo). Work areas are folders in contexts/.
 name: Alex
 languages: [English]

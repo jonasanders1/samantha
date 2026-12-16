@@ -4,8 +4,8 @@ import itertools
 
 import pytest
 
-from samantha import tabs, windows
-from samantha.windows import Win, fraction_rect, layout_rects, overlaps, pick, place_fraction
+from orbit import tabs, windows
+from orbit.windows import Win, fraction_rect, layout_rects, overlaps, pick, place_fraction
 
 AREA = (0, 33, 1470, 923)
 
@@ -77,7 +77,7 @@ def W(n, app, title=""):
 
 def test_pick_by_app_title_number_and_repeats():
     ws = [W(1, "Google Chrome", "Gmail"), W(2, "Slack", "general"), W(3, "Google Chrome", "GitHub"),
-          W(4, "Code", "samantha")]
+          W(4, "Code", "orbit")]
     got, missing = pick(ws, ["chrome", "Slack"])
     assert [w.n for w in got] == [1, 2] and not missing
     got, _ = pick(ws, ["Chrome", "chrome"])
@@ -117,15 +117,15 @@ def test_tab_sort_keeps_sites_together_in_first_seen_order():
 
 
 def test_layout_tools_are_auto_allowed():
-    from samantha.agent_core import Gate
+    from orbit.agent_core import Gate
 
     g = Gate(confirm=lambda q: False)
     for name in ("ui_windows", "ui_arrange", "ui_place", "ui_restore", "ui_tabs"):
-        assert g.auto(f"mcp__samantha__{name}", {"layout": "columns"})
+        assert g.auto(f"mcp__orbit__{name}", {"layout": "columns"})
 
 
 # -- hand mode: the gesture logic (no camera) -------------------------------------------------------------------
-from samantha import hands  # noqa: E402
+from orbit import hands  # noqa: E402
 
 
 def hand(cx, cy, open_=True, size=0.1):

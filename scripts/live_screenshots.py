@@ -6,8 +6,8 @@ from pathlib import Path
 from AppKit import NSApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from samantha.live import LiveFeed  # noqa: E402
-from samantha.live_panel import LivePanel  # noqa: E402
+from orbit.live import LiveFeed  # noqa: E402
+from orbit.live_panel import LivePanel  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / "samples" / "ui"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -56,7 +56,7 @@ feed.partial(long)
 lp.show(feed.state)
 shot("6-long-listening", level=0.12)
 
-# Typing to her (Cmd+Shift+Space): the "You" line becomes a text field.
+# Typing to its (Cmd+Shift+Space): the "You" line becomes a text field.
 feed.done()
 lp.state.finished = 0
 lp.typing = True

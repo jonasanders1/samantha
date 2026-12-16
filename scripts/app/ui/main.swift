@@ -1,13 +1,13 @@
-// Samantha.app: starts the brain (`python -m samantha.menubar`) as a child process, as launcher.c did, and draws
-// her UI natively. Spawning a child (instead of exec) keeps Samantha.app the "responsible" process, so macOS asks
-// for Microphone, Accessibility and Automation in Samantha's name and remembers the answers.
+// Orbit.app: starts the brain (`python -m orbit.menubar`) as a child process, as launcher.c did, and draws
+// its UI natively. Spawning a child (instead of exec) keeps Orbit.app the "responsible" process, so macOS asks
+// for Microphone, Accessibility and Automation in Orbit's name and remembers the answers.
 //
-// The brain gets one end of a socket pair as SAMANTHA_UI_FD. Its first message says which UI draws: "swift" (this
+// The brain gets one end of a socket pair as ORBIT_UI_FD. Its first message says which UI draws: "swift" (this
 // app shows the menu bar icon and windows) or "python" (the old PyObjC UI; this app stays invisible).
 import AppKit
 import Darwin
 
-let ROOT = SamanthaRoot.path  // Root.swift, written by scripts/build_app.sh
+let ROOT = OrbitRoot.path  // Root.swift, written by scripts/build_app.sh
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var child: pid_t = 0
@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bridge = Bridge(fd: mine)
         bridge.handler = { [weak self] m in self?.handle(m) }
         bridge.start()
-        if ProcessInfo.processInfo.environment["SAMANTHA_KEYSEEN"] != nil {  // dev: does the keyboard reach us?
+        if ProcessInfo.processInfo.environment["ORBIT_KEYSEEN"] != nil {  // dev: does the keyboard reach us?
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
                 self?.bridge.send(["t": "keyseen", "code": Int(e.keyCode)]); return e
             }
@@ -42,11 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let root = ROOT
         let python = root + "/.venv/bin/python"
         let env = ProcessInfo.processInfo.environment
-        let logPath = env["SAMANTHA_LOGFILE"] ?? root + "/logs/samantha.log"  // dev: scripts/ui_demo.py
+        let logPath = env["ORBIT_LOGFILE"] ?? root + "/logs/orbit.log"  // dev: scripts/ui_demo.py
         guard chdir(root) == 0 else { perror("chdir"); exit(1) }
         setenv("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", 1)
         setenv("PYTHONUNBUFFERED", "1", 1)
-        setenv("SAMANTHA_UI_FD", "3", 1)
+        setenv("ORBIT_UI_FD", "3", 1)
         var fa: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&fa)
         var attr: posix_spawnattr_t?
@@ -60,12 +60,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             posix_spawn_file_actions_adddup2(&fa, fd, STDERR_FILENO)
         }
         posix_spawn_file_actions_adddup2(&fa, high, 3)
-        let args = [python, "-m", env["SAMANTHA_BRAIN"] ?? "samantha.menubar"]
+        let args = [python, "-m", env["ORBIT_BRAIN"] ?? "orbit.menubar"]
         var argv: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
         let err = posix_spawn(&child, python, &fa, &attr, &argv, environ)
         if fd >= 0 { close(fd) }
         close(high)
-        if err != 0 { FileHandle.standardError.write("Samantha: cannot start \(python) (error \(err))\n".data(using: .utf8)!); exit(1) }
+        if err != 0 { FileHandle.standardError.write("Orbit: cannot start \(python) (error \(err))\n".data(using: .utf8)!); exit(1) }
         // forward quit signals to the brain; when it exits, so does the app
         for sig in [SIGTERM, SIGINT, SIGHUP] {
             signal(sig, SIG_IGN)
@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if m["event"] != nil { DispatchQueue.main.async { [bridge] in bridge?.drawn(m) } }
     }
 
-    /// The view as a PNG at 2x on Samantha's background (screenshots without screen-recording permission).
+    /// The view as a PNG at 2x on Orbit's background (screenshots without screen-recording permission).
     func snapshot(_ v: NSView, _ path: String) {
         let b = v.bounds
         guard b.width > 0, b.height > 0,

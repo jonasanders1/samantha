@@ -1,11 +1,11 @@
 import numpy as np
 import pytest
 
-from samantha import config
-from samantha.eval import check
-from samantha.main import DISMISS, QUIT, is_yes, main
-from samantha.stt import FRAME, Endpointer, SileroVAD
-from samantha.tools import ToolCall
+from orbit import config
+from orbit.eval import check
+from orbit.main import DISMISS, QUIT, is_yes, main
+from orbit.stt import FRAME, Endpointer, SileroVAD
+from orbit.tools import ToolCall
 
 
 def frames(n):
@@ -60,7 +60,7 @@ def test_is_yes(answer, yes):
 
 def test_dismiss_and_quit_phrases():
     assert DISMISS.match("Never mind.") and not DISMISS.match("never mind the volume, open safari")
-    assert QUIT.match("Goodbye Samantha.") and not QUIT.match("quit spotify")
+    assert QUIT.match("Goodbye Orbit.") and not QUIT.match("quit spotify")
 
 
 def test_eval_check():
@@ -75,7 +75,7 @@ def test_eval_check():
 def test_eval_file_is_valid():
     import yaml
 
-    from samantha.tools import TOOLS
+    from orbit.tools import TOOLS
 
     cases = yaml.safe_load((config.ROOT / "evals" / "commands.yaml").read_text())
     assert len(cases) >= 30
@@ -107,8 +107,8 @@ def test_list_tools(capsys):
 
 def test_text_mode_end_to_end(monkeypatch, capsys, tmp_path):
     """Typed command -> fake model -> real tool (dry run) -> printed reply and latency log."""
-    import samantha.main as m
-    from samantha.llm import Brain
+    import orbit.main as m
+    from orbit.llm import Brain
 
     from test_llm import FakeClient, chunk
 
@@ -119,31 +119,31 @@ def test_text_mode_end_to_end(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(config, "ROOT", tmp_path)
     main(["--text", "--dry-run", "--brain", "local"])
     out = capsys.readouterr().out
-    assert "Samantha: Opened youtube.com." in out
+    assert "Orbit: Opened youtube.com." in out
     assert "open_url({'url': 'youtube.com'})" in out
     log = (tmp_path / "logs" / "latency.csv").read_text().splitlines()
     assert log[0].startswith("time,text,tools") and "open_url" in log[1]
 
 
-# -- hands-free "Samantha, ..." mode -------------------------------------------
+# -- hands-free "Orbit, ..." mode -------------------------------------------
 import pytest  # noqa: E402
 
-from samantha.trigger import AlwaysTrigger, make_trigger, strip_name  # noqa: E402
+from orbit.trigger import AlwaysTrigger, make_trigger, strip_name  # noqa: E402
 
-NAMES = ["samantha", "jarvis", "jervis", "travis"]
+NAMES = ["orbit", "jarvis", "jervis", "travis"]
 
 
 @pytest.mark.parametrize("heard,command", [
-    ("Samantha, open Safari.", "open Safari."),
-    ("samantha open safari", "open safari"),
+    ("Orbit, open Safari.", "open Safari."),
+    ("orbit open safari", "open safari"),
     ("Hey Jarvis, what time is it?", "what time is it?"),
-    ("Open Safari, Samantha.", "Open Safari"),
+    ("Open Safari, Orbit.", "Open Safari"),
     ("Travis, set the volume to 20.", "set the volume to 20."),
-    ("Samantha.", ""),
-    ("Samantha?", ""),
+    ("Orbit.", ""),
+    ("Orbit?", ""),
     ("Open Safari.", None),
     ("I was talking to someone else", None),
-    ("Samanthaland is a place", None),  # name must be a whole word
+    ("Orbitland is a place", None),  # name must be a whole word
     ("Charbis.", ""),  # a lone "Jarvis" as the speech model often hears it
     ("Chargus.", ""),
     ("Hey, Charges.", ""),
@@ -161,16 +161,16 @@ def test_strip_name_without_names_keeps_text():
 
 
 def test_keyboard_shortcut_is_default_trigger():
-    from samantha import config
+    from orbit import config
 
     cfg = config.load()
     assert cfg["trigger"]["mode"] == "push" and cfg["trigger"]["shortcut"] == "<cmd_r>"
     assert isinstance(make_trigger({**cfg["trigger"], "mode": "always", "hotkey": None}), AlwaysTrigger)
 
 
-@pytest.mark.parametrize("said", ["Goodbye Samantha.", "Goodbye, Samantha.", "bye samantha", "Quit, Samantha!"])
+@pytest.mark.parametrize("said", ["Goodbye Orbit.", "Goodbye, Orbit.", "bye orbit", "Quit, Orbit!"])
 def test_quit_phrases(said):
-    from samantha.main import QUIT
+    from orbit.main import QUIT
 
     assert QUIT.match(said)
 
@@ -197,7 +197,7 @@ def test_shortcut_press_after_utterance_waits_for_next():
 
 
 def test_shortcut_press_expires(monkeypatch):
-    import samantha.trigger as t
+    import orbit.trigger as t
 
     trig = AlwaysTrigger(hotkey=None, chime=False)
     trig.fire()
@@ -220,7 +220,7 @@ def test_paused_wait_blocks_until_press():
 
 def test_single_instance(tmp_path):
     rumps = pytest.importorskip("rumps")  # noqa: F841  (menubar imports it)
-    from samantha.menubar import single_instance
+    from orbit.menubar import single_instance
 
     first = single_instance(tmp_path / "j.lock")
     assert first is not None
@@ -234,7 +234,7 @@ def test_tasks_panel_drops_a_task_that_finishes_while_it_is_drawn():
     pytest.importorskip("rumps")
     from types import SimpleNamespace
 
-    from samantha.menubar import SamanthaApp
+    from orbit.menubar import OrbitApp
 
     task = SimpleNamespace(name="Skydive demo tool", status="running", started=0.0, finished=None, cost_usd=0.0,
                            est_usd=0.0, last_update="fetch: fetch", result="", error="", age=lambda: "43 s")
@@ -250,18 +250,18 @@ def test_tasks_panel_drops_a_task_that_finishes_while_it_is_drawn():
             self.tasks = [r for r in rows if r["status"] in ("starting", "running")]
             if task.status == "running":  # the task finishes (and reports it) in the middle of the redraw
                 task.status, task.finished = "done", 43.0
-                SamanthaApp._on_tasks(app, manager)
+                OrbitApp._on_tasks(app, manager)
 
     app.panel = FakePanel()
     app._panel = lambda: app.panel
     app._tasks_dirty = True
-    SamanthaApp._refresh_tasks(app, None)
+    OrbitApp._refresh_tasks(app, None)
     assert app.panel.tasks and app._tasks_dirty  # still shown, but the change is remembered
-    SamanthaApp._refresh_tasks(app, None)
+    OrbitApp._refresh_tasks(app, None)
     assert app.panel.tasks == []
 
     # And a stale row is reconciled against the real task list even with no change pending.
     app.panel.tasks = [{"name": "Skydive demo tool", "status": "running"}]
     app._tasks_dirty = False
-    SamanthaApp._refresh_tasks(app, None)
+    OrbitApp._refresh_tasks(app, None)
     assert app.panel.tasks == []

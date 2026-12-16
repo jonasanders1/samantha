@@ -1,4 +1,4 @@
-"""Samantha v2: guard routing, background task lifecycle, the read-back gate, the instant lane.
+"""Orbit v2: guard routing, background task lifecycle, the read-back gate, the instant lane.
 
 Uses fake Claude Code clients: nothing real is started, sent or spoken.
 """
@@ -10,12 +10,12 @@ import time
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultMessage, StreamEvent, TextBlock, ToolUseBlock
 
-from samantha import instant
-from samantha.agent_core import Gate, SentenceSplitter, is_send, readback, stream_turn
-from samantha.conversation import Conversation, is_yes
-from samantha.guard import Guard
-from samantha.tasks import TaskManager, describe_tool
-from samantha.tools import ToolCall
+from orbit import instant
+from orbit.agent_core import Gate, SentenceSplitter, is_send, readback, stream_turn
+from orbit.conversation import Conversation, is_yes
+from orbit.guard import Guard
+from orbit.tasks import TaskManager, describe_tool
+from orbit.tools import ToolCall
 
 
 # -- fakes ----------------------------------------------------------------------
@@ -127,7 +127,7 @@ def test_sends_are_recognized():
     assert is_send(SLACK)
     assert is_send("mcp__claude_ai_Gmail__send_email")
     assert is_send("mcp__superset__sessions_send")
-    assert is_send("mcp__samantha__message_claude_session")
+    assert is_send("mcp__orbit__message_claude_session")
     assert not is_send("mcp__claude_ai_Slack__slack_search_users")
     assert not is_send("mcp__claude_ai_Slack__slack_read_channel")
 
@@ -167,7 +167,7 @@ def test_gate_hook_denies_in_dry_run():
 def test_gate_lookups_run_without_asking():
     gate = Gate(confirm=lambda q: pytest.fail("should not ask"))
     for name, inp in [("Read", {}), ("mcp__claude_ai_Slack__slack_search_users", {}),
-                      ("mcp__samantha__spotify_control", {"action": "pause"}), ("mcp__samantha__start_task", {}),
+                      ("mcp__orbit__spotify_control", {"action": "pause"}), ("mcp__orbit__start_task", {}),
                       ("Bash", {"command": "git status"}), ("Bash", {"command": "paradev projects list --json"})]:
         assert run(gate.decide(name, inp))[0], name
 
@@ -279,17 +279,17 @@ def wait_for(cond, timeout=5):
 
 def test_task_lifecycle_started_progress_done(loop, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     script = [AssistantMessage(content=[ToolUseBlock(id="1", name="Bash", input={"command": "pytest -q"})], model="m"),
-              AssistantMessage(content=[TextBlock("Fixed the bug. All 42 tests pass. Branch is samantha/fix.")],
+              AssistantMessage(content=[TextBlock("Fixed the bug. All 42 tests pass. Branch is orbit/fix.")],
                                model="m"),
-              result("Fixed the bug. All 42 tests pass. Branch is samantha/fix.")]
+              result("Fixed the bug. All 42 tests pass. Branch is orbit/fix.")]
     m, conv, clients = make_manager(loop, script, delay=0.05)
     m.cfg["task_keep_alive_s"] = 0  # closes right after finishing
     assert "Started" in m.start("Globex fix", "fix it")
     assert wait_for(lambda: m.tasks["globex fix"].status == "done")
     assert conv.news[0] == "Started Globex fix."
-    assert conv.news[-1] == "Globex fix is done. Fixed the bug. All 42 tests pass. Branch is samantha/fix."
+    assert conv.news[-1] == "Globex fix is done. Fixed the bug. All 42 tests pass. Branch is orbit/fix."
     t = m.tasks["globex fix"]
     assert t.session_id == "sess-1" and t.tools == ["Bash"] and clients[0].disconnected
     assert (tmp_path / "logs" / "tasks.csv").exists()
@@ -297,7 +297,7 @@ def test_task_lifecycle_started_progress_done(loop, tmp_path, monkeypatch):
 
 def test_task_failure_is_reported(loop, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     m, conv, _ = make_manager(loop, [result(error=True)])
     m.start("Broken", "x")
     assert wait_for(lambda: m.tasks["broken"].status == "failed")
@@ -306,7 +306,7 @@ def test_task_failure_is_reported(loop, tmp_path, monkeypatch):
 
 def test_task_cancel(loop, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     m, conv, _ = make_manager(loop, [delta("x")] * 500 + [result()], delay=0.01)
     m.start("Research", "x")
     assert wait_for(lambda: m.tasks["research"].status == "running")
@@ -317,7 +317,7 @@ def test_task_cancel(loop, tmp_path, monkeypatch):
 
 def test_max_concurrent_tasks(loop, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     m, conv, _ = make_manager(loop, [delta("x")] * 500 + [result()], delay=0.01)
     m.start("one", "x"), m.start("two", "x")
     assert "already running" in m.start("three", "x")
@@ -327,7 +327,7 @@ def test_max_concurrent_tasks(loop, tmp_path, monkeypatch):
 
 def test_message_to_finished_task_resumes_its_session(loop, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     m, conv, clients = make_manager(loop, [AssistantMessage(content=[TextBlock("Done.")], model="m"), result("Done.")],
                                     task_keep_alive_s=0)  # closed after finishing -> resumed from its session
     m.start("Notes", "x")
@@ -339,7 +339,7 @@ def test_message_to_finished_task_resumes_its_session(loop, tmp_path, monkeypatc
 
 def test_progress_updates_are_throttled_and_only_on_change(loop, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     m, conv, _ = make_manager(loop, [delta("x")] * 5000 + [result()], delay=0.01)
     m.start("Build", "x")
     assert wait_for(lambda: m.tasks["build"].status == "running")
@@ -377,13 +377,13 @@ def test_instant_lane(text, expected):
 def test_voice_loop_routes_commands_and_answers_questions(monkeypatch):
     import numpy as np
 
-    import samantha.assistant as A
-    import samantha.stt as stt
-    import samantha.trigger as trig
-    import samantha.tts as tts
+    import orbit.assistant as A
+    import orbit.stt as stt
+    import orbit.trigger as trig
+    import orbit.tts as tts
 
     spoken, handled = [], []
-    utterances = iter(["Samantha, pause", "Samantha, send Ola a message", "yes", "goodbye Samantha"])
+    utterances = iter(["Orbit, pause", "Orbit, send Ola a message", "yes", "goodbye Orbit"])
 
     class FakeListener:
         def __init__(self, cfg):
@@ -394,7 +394,7 @@ def test_voice_loop_routes_commands_and_answers_questions(monkeypatch):
             pass
 
         def record(self, on_start=None, abort=None, idle_s=None, on_wake=None, wake_level=0.5):
-            self.current = next(utterances, "goodbye Samantha")
+            self.current = next(utterances, "goodbye Orbit")
             return np.ones(16000, dtype=np.float32), {"speech_start": time.perf_counter(),
                                                        "vad_end": time.perf_counter(), "wake": 0.9}
 
@@ -430,7 +430,7 @@ def test_voice_loop_routes_commands_and_answers_questions(monkeypatch):
             pass
 
         def describe(self):
-            return "Say Samantha."
+            return "Say Orbit."
 
     class FakeAssistant:
         def __init__(self, cfg, conv):
@@ -464,7 +464,7 @@ def test_voice_loop_routes_commands_and_answers_questions(monkeypatch):
     monkeypatch.setattr(A, "Assistant", FakeAssistant)
     monkeypatch.setattr(A, "tick", lambda cfg: None)
     cfg = {"stt": {"capture": "mic"}, "tts": {}, "log_dir": "logs",
-           "trigger": {"mode": "always", "names": ["samantha"], "wake_model": False}, "agent": {"greeting": False}}
+           "trigger": {"mode": "always", "names": ["orbit"], "wake_model": False}, "agent": {"greeting": False}}
     A.run_voice(cfg)
     assert handled == ["pause", "send Ola a message"]
     assert 'Send on Slack to Ola: "hi"?' in spoken and spoken[-1] == "Goodbye."
@@ -489,7 +489,7 @@ class FakeKeyListener:
 
 
 def ptt(hotkey="<cmd_r>"):
-    from samantha.trigger import PushToTalkTrigger
+    from orbit.trigger import PushToTalkTrigger
 
     t = PushToTalkTrigger(hotkey, listener_factory=lambda **kw: FakeKeyListener(**kw))
     return t, t._listener
@@ -515,7 +515,7 @@ def test_hold_is_talk_while_holding(monkeypatch):
     assert t.state == "released"
 
 
-def test_cmd_c_with_right_command_is_not_for_samantha():
+def test_cmd_c_with_right_command_is_not_for_orbit():
     from pynput.keyboard import Key, KeyCode
 
     t, kb = ptt()
@@ -556,7 +556,7 @@ def test_switching_shortcut_live():
 def test_record_ptt_discards_cancelled_and_keeps_held(monkeypatch):
     import numpy as np
 
-    from samantha.stt import FRAME, Listener
+    from orbit.stt import FRAME, Listener
 
     class Src:
         def stream(self, cb):
@@ -585,7 +585,7 @@ def test_record_ptt_discards_cancelled_and_keeps_held(monkeypatch):
 def test_push_loop_records_on_shortcut_and_skips_cancelled(monkeypatch):
     import numpy as np
 
-    import samantha.assistant as A
+    import orbit.assistant as A
 
     handled = []
     presses = iter([True, True, False, KeyboardInterrupt])
@@ -641,7 +641,7 @@ def test_push_loop_records_on_shortcut_and_skips_cancelled(monkeypatch):
 
 
 def test_own_voice_is_recognised():
-    from samantha.assistant import echo_of
+    from orbit.assistant import echo_of
 
     said = ["I have Spotify controls, like play, pause, skip and playing a link."]
     assert echo_of("I have Spotify controls like play, pause,", said)
@@ -671,7 +671,7 @@ def test_dry_run_workers_cannot_run_commands_or_edit(tmp_path):
 
 
 def test_worker_auto_tools_and_sends_still_ask(tmp_path):
-    from samantha import config
+    from orbit import config
 
     auto = config.load()["agent"]["worker_auto"]
     asked = []
@@ -691,7 +691,7 @@ def test_worker_auto_tools_and_sends_still_ask(tmp_path):
 
 
 def test_worker_servers_file_loads(tmp_path):
-    from samantha.agent_tools import load_worker_servers
+    from orbit.agent_tools import load_worker_servers
 
     f = tmp_path / "m.json"
     f.write_text('{"_comment": "x", "time": {"command": "uvx", "args": ["mcp-server-time"]}}')
@@ -712,7 +712,7 @@ def test_deleting_always_needs_a_spoken_yes(tmp_path):
                      "mcp__superset__workspaces_delete", "mcp__superset__automations_archive",
                      "mcp__x__remove_from_playlist", "mcp__x__unlike_track", "mcp__x__clear_queue"):
             assert not run(gate.decide(tool, {}))[0], tool
-        assert not run(gate.decide("mcp__samantha__spotify_control", {"action": "remove"}))[0]
+        assert not run(gate.decide("mcp__orbit__spotify_control", {"action": "remove"}))[0]
     assert all("to delete something" in q and q.endswith("Is that okay?") and "rm " not in q for q in asked)
     assert len(asked) == 2 * 17
 
@@ -721,7 +721,7 @@ def test_delete_rule_leaves_normal_work_alone(tmp_path):
     gate = Gate(confirm=lambda q: False, worker=True, write_roots=[str(tmp_path)])
     for cmd in ("git status", "git branch", "docker run --rm img", "npm run format", "pytest -q", "grep -r delete ."):
         assert run(gate.decide("Bash", {"command": cmd}))[0], cmd
-    assert run(gate.decide("mcp__samantha__cancel_task", {"name": "x"}))[0]
+    assert run(gate.decide("mcp__orbit__cancel_task", {"name": "x"}))[0]
 
 
 def test_dry_run_never_deletes_even_when_yes():
@@ -733,7 +733,7 @@ def test_dry_run_never_deletes_even_when_yes():
 def test_inherited_claude_code_session_env_is_dropped(monkeypatch):
     import os
 
-    from samantha.main import clean_inherited_env
+    from orbit.main import clean_inherited_env
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "x")
     monkeypatch.setenv("CLAUDECODE", "1")
@@ -744,28 +744,28 @@ def test_inherited_claude_code_session_env_is_dropped(monkeypatch):
 
 
 def test_transcript_has_only_the_conversation(tmp_path):
-    from samantha import transcript
+    from orbit import transcript
 
     path = tmp_path / "transcript.log"
     transcript.setup(path)
     try:
         transcript.you("What time is it?")
-        transcript.samantha("It's 23:40.")
+        transcript.orbit("It's 23:40.")
         transcript.note("interrupted")
         transcript.you("Thanks")
-        transcript.samantha("")
+        transcript.orbit("")
     finally:
         transcript.setup(None)
     lines = path.read_text().splitlines()
     body = [ln[10:] for ln in lines if ln]
-    assert body == ["You: What time is it?", "Samantha: It's 23:40.", "(interrupted)", "You: Thanks"]
+    assert body == ["You: What time is it?", "Orbit: It's 23:40.", "(interrupted)", "You: Thanks"]
     assert lines[0] == "" and lines[4] == ""           # a blank line before each exchange
     assert all(ln[2] == ":" and ln[8:10] == "  " for ln in lines if ln)  # HH:MM:SS stamp
 
 
 def test_spoken_sentences_go_to_the_transcript(tmp_path):
-    from samantha import transcript
-    from samantha.tts import Speaker
+    from orbit import transcript
+    from orbit.tts import Speaker
 
     transcript.setup(tmp_path / "t.log")
     try:
@@ -780,22 +780,22 @@ def test_spoken_sentences_go_to_the_transcript(tmp_path):
         pass
     finally:
         transcript.setup(None)
-    assert "Samantha: Started the Globex login test." in (tmp_path / "t.log").read_text()
+    assert "Orbit: Started the Globex login test." in (tmp_path / "t.log").read_text()
 
 
 def test_spotify_playlist_tool_is_dry_run_safe_and_native(monkeypatch):
-    from samantha.tools import TOOLS, macos
-    from samantha.tools.media import spotify_playlist
+    from orbit.tools import TOOLS, macos
+    from orbit.tools.media import spotify_playlist
 
     monkeypatch.setattr(macos, "DRY_RUN", True)
     assert "spotify_playlist" in TOOLS
     assert spotify_playlist("create", "Gym", ["Strobe deadmau5"]).startswith("(dry run)")
-    from samantha import config
+    from orbit import config
     assert "claude_ai_Spotify" in config.load()["agent"]["mcp_exclude"]
 
 
 def test_create_playlist_searches_songs_and_adds_them():
-    from samantha.spotify import Spotify
+    from orbit.spotify import Spotify
 
     calls = []
 
@@ -809,18 +809,18 @@ def test_create_playlist_searches_songs_and_adds_them():
 
         def search(self, query, kind=None):
             if "nothing" in query:
-                from samantha.tools.macos import ActionError
+                from orbit.tools.macos import ActionError
                 raise ActionError("no")
             return {"uri": f"spotify:track:{query[:3]}", "name": query}
 
     out = Fake().create_playlist("Gym", ["Strobe deadmau5", "Levels Avicii", "nothing here"])
-    assert ("POST", "/me/playlists", {"name": "Gym", "public": False, "description": "Made by Samantha"}) in calls
+    assert ("POST", "/me/playlists", {"name": "Gym", "public": False, "description": "Made by Orbit"}) in calls
     assert ("POST", "/playlists/PL1/items", {"uris": ["spotify:track:Str", "spotify:track:Lev"]}) in calls
     assert "2 songs" in out and "couldn't find 1" in out
 
 
-def test_echo_of_samantha_is_not_a_command():
-    from samantha.assistant import echo_of
+def test_echo_of_orbit_is_not_a_command():
+    from orbit.assistant import echo_of
 
     said = ["I couldn't create it.", "The Spotify connector needs you to sign in again, which you can do."]
     heard = "I couldn't create it. The Spotify connector needs you to sign in again."
@@ -828,8 +828,8 @@ def test_echo_of_samantha_is_not_a_command():
 
 
 def test_unclear_answer_is_not_a_yes_but_says_so():
-    from samantha.assistant import NO
-    from samantha.conversation import is_yes
+    from orbit.assistant import NO
+    from orbit.conversation import is_yes
 
     assert not is_yes("Let's go!") and not NO.match("Let's go!")   # -> "I didn't hear a clear yes"
     assert NO.match("no, don't")
@@ -853,7 +853,7 @@ def test_toggle_second_tap_stops_and_other_keys_dont():
 def test_toggle_records_through_silence_until_second_tap():
     import numpy as np
 
-    from samantha.stt import FRAME, Listener
+    from orbit.stt import FRAME, Listener
 
     trig = type("T", (), {"state": "tap", "toggle": True})()
 
@@ -881,7 +881,7 @@ def test_toggle_records_through_silence_until_second_tap():
 def test_long_recordings_are_split_at_quiet_points():
     import numpy as np
 
-    from samantha.stt import SAMPLE_RATE, split_long
+    from orbit.stt import SAMPLE_RATE, split_long
 
     sr = SAMPLE_RATE
     audio = np.full(sr * 120, 0.5, dtype=np.float32)
@@ -894,7 +894,7 @@ def test_long_recordings_are_split_at_quiet_points():
 
 
 def test_follow_up_reuses_the_live_session(loop, tmp_path, monkeypatch):
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     m, conv, clients = make_manager(loop, [AssistantMessage(content=[TextBlock("Done.")], model="m"), result("Done.")])
     m.start("Notes", "x")
     assert wait_for(lambda: m.tasks["notes"].status == "done")
@@ -906,7 +906,7 @@ def test_follow_up_reuses_the_live_session(loop, tmp_path, monkeypatch):
 
 
 def test_spoken_summary_never_stops_mid_word():
-    from samantha.tasks import speakable_summary
+    from orbit.tasks import speakable_summary
 
     long = ("I found the Acme repo and this month's registry papers, which list Per Larsen as managing "
             "director and chair and you as a board member, with the [green brackets] marking what you still "
@@ -919,7 +919,7 @@ def test_spoken_summary_never_stops_mid_word():
 
 
 def test_cost_is_counted_once_across_follow_ups(loop, tmp_path, monkeypatch):
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     totals = iter([2.0, 2.1])  # the SDK reports the session's running total
 
     def res():
@@ -931,7 +931,7 @@ def test_cost_is_counted_once_across_follow_ups(loop, tmp_path, monkeypatch):
     for c in [None]:
         pass
     m.tasks.clear()
-    from samantha.tasks import Task
+    from orbit.tasks import Task
     t = Task(name="Deck", instructions="x")
     import asyncio as _a
 
@@ -956,8 +956,8 @@ def test_cost_is_counted_once_across_follow_ups(loop, tmp_path, monkeypatch):
 
 
 def test_budget_question_stops_an_expensive_task(loop, tmp_path, monkeypatch):
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
-    from samantha.agent_core import usage_cost
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
+    from orbit.agent_core import usage_cost
 
     big = {"cache_read_input_tokens": 1_000_000, "output_tokens": 30_000}
     assert round(usage_cost("claude-opus-5-5", big), 2) == 1.25
@@ -974,7 +974,7 @@ def test_budget_question_stops_an_expensive_task(loop, tmp_path, monkeypatch):
 
 
 def test_questions_are_plain_words_and_details_go_on_screen():
-    from samantha.agent_core import Gate
+    from orbit.agent_core import Gate
 
     g = Gate(confirm=lambda q: False, who="Task Acme deck")
     cmd = {"command": "curl -s -X POST http://127.0.0.1:29979/mcp -d '{\"method\":\"tools/call\"}' | jq .",
@@ -991,7 +991,7 @@ def test_questions_are_plain_words_and_details_go_on_screen():
 
 
 def test_what_is_it_is_not_a_no():
-    from samantha.conversation import classify
+    from orbit.conversation import classify
 
     assert classify("What are you asking?") == "explain"
     assert classify("what is it") == "explain"
@@ -1006,8 +1006,8 @@ def test_question_loop_explains_then_takes_a_clear_yes(monkeypatch):
     """Simulates the voice loop's question handling with typed answers (no audio)."""
     import threading
 
-    from samantha.agent_core import Ask
-    from samantha.conversation import Conversation, Question, classify
+    from orbit.agent_core import Ask
+    from orbit.conversation import Conversation, Question, classify
 
     q = Question("The task wants to add a slide. Is that okay?", details="curl ...", explain="It adds a slide.")
     answers = iter(["What are you asking?", "yes"])
@@ -1030,12 +1030,12 @@ def test_question_loop_explains_then_takes_a_clear_yes(monkeypatch):
 
 
 def test_vocabulary_fixes_mishearings_and_learns(tmp_path):
-    from samantha import vocabulary
+    from orbit import vocabulary
 
-    words = {"Acme": ["Akmi", "Akmee's"], "Globex": ["Globecks"], "Samantha": ["Jervis"]}
+    words = {"Acme": ["Akmi", "Akmee's"], "Globex": ["Globecks"], "Orbit": ["Jervis"]}
     assert vocabulary.correct("Open the Akmi repo", words) == "Open the Acme repo"
     assert vocabulary.correct("check the Akmee's pitch", words) == "check the Acme pitch"
-    assert vocabulary.correct("Hey Jervis, open Globecks", words) == "Hey Samantha, open Globex"
+    assert vocabulary.correct("Hey Jervis, open Globecks", words) == "Hey Orbit, open Globex"
     assert vocabulary.correct("Make it coaxial and cost less", words) == "Make it coaxial and cost less"
     p = tmp_path / "vocabulary.yaml"
     p.write_text("# my words\nwords:\n  Acme: [Akmi]\n")
@@ -1047,7 +1047,7 @@ def test_vocabulary_fixes_mishearings_and_learns(tmp_path):
 
 
 def test_rename_task(loop, tmp_path, monkeypatch):
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     m, conv, clients = make_manager(loop, [AssistantMessage(content=[TextBlock("Done.")], model="m"), result("Done.")])
     m.start("Akmi deck", "x")
     assert wait_for(lambda: m.tasks["akmi deck"].status == "done")
@@ -1057,7 +1057,7 @@ def test_rename_task(loop, tmp_path, monkeypatch):
 
 
 def test_coding_tasks_get_the_stronger_model(loop, tmp_path, monkeypatch):
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     seen = []
     m, conv, clients = make_manager(loop, [AssistantMessage(content=[TextBlock("Done.")], model="m"), result("Done.")],
                                     worker_coding_model="big-model")
@@ -1086,8 +1086,8 @@ def test_a_yes_covers_that_kind_of_step_for_the_rest_of_the_task():
 
 def test_guard_yes_expires():
     gate = Gate(confirm=lambda q: True, remember_s=0.0)
-    run(gate.decide("mcp__samantha__edit_note", {"title": "a", "text": "x"}))
-    assert not gate._covered("mcp__samantha__edit_note", {"title": "a", "text": "y"})
+    run(gate.decide("mcp__orbit__edit_note", {"title": "a", "text": "x"}))
+    assert not gate._covered("mcp__orbit__edit_note", {"title": "a", "text": "y"})
 
 
 def test_questions_say_the_purpose_not_the_tool_name():
@@ -1103,7 +1103,7 @@ def test_questions_say_the_purpose_not_the_tool_name():
 
 def test_finished_tasks_survive_a_restart(loop, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SAMANTHA_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setenv("ORBIT_LOG_DIR", str(tmp_path / "logs"))
     script = [AssistantMessage(content=[TextBlock("Found five shoes.\n\nDetails:\n- Solution Comp")], model="m"),
               result("Found five shoes.\n\nDetails:\n- Solution Comp")]
     m, conv, clients = make_manager(loop, script)
@@ -1117,15 +1117,15 @@ def test_finished_tasks_survive_a_restart(loop, tmp_path, monkeypatch):
 
 def test_only_sends_deletes_money_and_risky_commands_ask():
     """The user's rule (2026-12-13): everything else runs without a question."""
-    from samantha import uiax
+    from orbit import uiax
 
     uiax._last_app[0] = "TextEdit"  # an app with no API: driving its window is the way
     asked = []
     gate = Gate(confirm=lambda q: asked.append(q) or True)
-    for t, inp in [("mcp__samantha__ui_look", {}), ("mcp__samantha__ui_fill", {"field": "To", "text": "x"}),
-                   ("mcp__samantha__ui_key", {"keys": "cmd+n"}), ("mcp__samantha__ui_menu", {"path": "File > New"}),
-                   ("mcp__samantha__open_app", {"name": "Notes"}), ("mcp__samantha__quit_app", {"name": "Chrome"}),
-                   ("mcp__samantha__edit_note", {"title": "a", "text": "b"}), ("Read", {"file_path": "/tmp/x"}),
+    for t, inp in [("mcp__orbit__ui_look", {}), ("mcp__orbit__ui_fill", {"field": "To", "text": "x"}),
+                   ("mcp__orbit__ui_key", {"keys": "cmd+n"}), ("mcp__orbit__ui_menu", {"path": "File > New"}),
+                   ("mcp__orbit__open_app", {"name": "Notes"}), ("mcp__orbit__quit_app", {"name": "Chrome"}),
+                   ("mcp__orbit__edit_note", {"title": "a", "text": "b"}), ("Read", {"file_path": "/tmp/x"}),
                    ("mcp__claude_ai_Spotify__generate_playlist", {"prompt": "house"}),
                    ("mcp__claude_ai_Google_Calendar__create_event", {"summary": "Gym"}),
                    ("mcp__claude_ai_Linear__save_issue", {"title": "Bug"})]:
@@ -1141,8 +1141,8 @@ def test_only_sends_deletes_money_and_risky_commands_ask():
 
 
 def test_share_and_install_still_ask_and_questions_read_well():
-    from samantha import uiax
-    from samantha.agent_core import plain_question
+    from orbit import uiax
+    from orbit.agent_core import plain_question
 
     for label in ("Share", "Install", "Del med", "Installer"):
         assert uiax.RISKY_LABEL.search(label), label
@@ -1152,14 +1152,14 @@ def test_share_and_install_still_ask_and_questions_read_well():
     gate = Gate(confirm=lambda q: asked.append(q) or False)
     run(gate.decide("mcp__claude_ai_Google_Drive__share_file", {"id": "x", "email": "o@x.no"}))
     assert len(asked) == 1
-    q = plain_question("mcp__samantha__quit_app", {"name": "Google Chrome"})
-    assert "quit Google Chrome" in q and "app in samantha" not in q
+    q = plain_question("mcp__orbit__quit_app", {"name": "Google Chrome"})
+    assert "quit Google Chrome" in q and "app in orbit" not in q
     q = plain_question("mcp__claude_ai_Linear__save_issue", {"title": "Bug"})
     assert "save issue in Linear" in q
 
 
 def test_read_only_shell_never_asks_risky_still_does():
-    from samantha.agent_core import shell_read_only
+    from orbit.agent_core import shell_read_only
 
     for c in ["sleep 4", "gh repo list globex-ai --limit 30 --json nameWithOwner,pushedAt -q '.[]'; echo ---; gh pr list",
               "gh pr list -R alexb/acme --state all --limit 1 --json number,title",
@@ -1198,8 +1198,8 @@ def test_playwright_browsing_is_free():
 
 
 def test_agent_env_puts_paradev_on_path(monkeypatch, tmp_path):
-    # Samantha.app starts with launchd's bare PATH; her Claude must still find `paradev` (~/.superset/bin).
-    from samantha.agent_tools import agent_env
+    # Orbit.app starts with launchd's bare PATH; its Claude must still find `paradev` (~/.superset/bin).
+    from orbit.agent_tools import agent_env
 
     (tmp_path / ".superset/bin").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path))

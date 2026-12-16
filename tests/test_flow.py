@@ -1,13 +1,13 @@
-"""Hands-free flow: "Hey Samantha" waits for you, noise is dropped, and she listens on after replying."""
+"""Hands-free flow: "Hey Orbit" waits for you, noise is dropped, and it listens on after replying."""
 import threading
 import time
 import types
 
 import numpy as np
 
-from samantha.conversation import Conversation
-from samantha.intent import real_request
-from samantha.stt import Endpointer
+from orbit.conversation import Conversation
+from orbit.intent import real_request
+from orbit.stt import Endpointer
 
 
 def test_a_breath_or_the_tail_of_her_name_does_not_start_a_turn():
@@ -41,8 +41,8 @@ def test_noise_is_dropped_short_answers_pass():
 
 
 def test_three_turn_conversation_without_the_wake_word(monkeypatch):
-    """Shortcut once; after each reply she listens on by herself. A stray "uh" is skipped, silence ends it."""
-    import samantha.assistant as A
+    """Shortcut once; after each reply it listens on by itself. A stray "uh" is skipped, silence ends it."""
+    import orbit.assistant as A
 
     handled, recordings = [], []
     heard = iter(["What's on my calendar today?", "Uh", "Move the second one to tomorrow.", "Yes.", None])

@@ -1,8 +1,8 @@
-// Samantha.app launcher (formerly Samantha.app). Starts `python -m samantha.menubar` as a child process.
+// Orbit.app launcher (formerly Orbit.app). Starts `python -m orbit.menubar` as a child process.
 //
-// Spawning a child (instead of exec) keeps Samantha.app as the "responsible"
+// Spawning a child (instead of exec) keeps Orbit.app as the "responsible"
 // process, so macOS asks for Microphone, Accessibility and Automation in the
-// name of Samantha (not Terminal or Python) and remembers the answers.
+// name of Orbit (not Terminal or Python) and remembers the answers.
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
@@ -11,8 +11,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#ifndef SAMANTHA_ROOT
-#error "build with -DSAMANTHA_ROOT=\"/path/to/samantha\""
+#ifndef ORBIT_ROOT
+#error "build with -DORBIT_ROOT=\"/path/to/orbit\""
 #endif
 
 extern char **environ;
@@ -23,10 +23,10 @@ static void forward(int sig) {
 }
 
 int main(void) {
-    const char *root = SAMANTHA_ROOT;
+    const char *root = ORBIT_ROOT;
     char python[2048], logpath[2048];
     snprintf(python, sizeof python, "%s/.venv/bin/python", root);
-    snprintf(logpath, sizeof logpath, "%s/logs/samantha.log", root);
+    snprintf(logpath, sizeof logpath, "%s/logs/orbit.log", root);
     if (chdir(root) != 0) { perror("chdir"); return 1; }
     setenv("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", 1);
     setenv("PYTHONUNBUFFERED", "1", 1);
@@ -38,12 +38,12 @@ int main(void) {
         posix_spawn_file_actions_adddup2(&fa, fd, STDOUT_FILENO);
         posix_spawn_file_actions_adddup2(&fa, fd, STDERR_FILENO);
     }
-    char *argv[] = {python, "-m", "samantha.menubar", NULL};
+    char *argv[] = {python, "-m", "orbit.menubar", NULL};
     signal(SIGTERM, forward);
     signal(SIGINT, forward);
     signal(SIGHUP, forward);
     int err = posix_spawn(&child, python, &fa, NULL, argv, environ);
-    if (err != 0) { fprintf(stderr, "Samantha: cannot start %s (error %d)\n", python, err); return 1; }
+    if (err != 0) { fprintf(stderr, "Orbit: cannot start %s (error %d)\n", python, err); return 1; }
     int status = 0;
     while (waitpid(child, &status, 0) < 0) {}
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;

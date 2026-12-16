@@ -1,5 +1,19 @@
 # Changes
 
+## Samantha is now Orbit (2026-12-16)
+
+- New name everywhere: the `orbit` package (`python -m orbit`), Orbit.app with bundle id `local.orbit.assistant`
+  (still signed with the "Samantha Local Signing" certificate), `orbit-capture`, the in-process MCP server `orbit`
+  (tools `mcp__orbit__*`), `ORBIT_HOME` / `ORBIT_LOG_DIR`, and "it" instead of "she".
+- Wake word "Hey Orbit": a new detector (`orbit/models/hey_orbit.npz`) trained the same way as before; the speech
+  model's check now looks for "orbit".
+- Logo "Drifting rings": three rings and a moon. Orange on the dark tile for the app icon and windows; a template
+  image in the menu bar, where the rings drift with your voice while listening.
+- Messages to people end with "Sent hands-free" ("no tag" still skips it once).
+- The owner's folder moves from `Application Support/Samantha` to `Application Support/Orbit` on the first start;
+  the old name in its text files is updated there (a local git repo, so it can be undone). Keychain items keep
+  their `samantha-*` service names so no login is lost.
+
 ## Guide mode and the companion (2026-12-16)
 
 - Guide mode: "how do I...", "where is...", "show me where...", "guide me", "just show me" make her answer out

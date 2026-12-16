@@ -3,7 +3,7 @@
     .venv/bin/python scripts/freefall_ui_samples.py      -> samples/ui/freefall/*.png
 
 The confirmation pill, each Guide drawing (box, circle, arrow with a label, numbered steps, answer card) and each
-companion state. Nothing is shown on screen and Samantha isn't touched. The window is drawn here (no real app, no
+companion state. Nothing is shown on screen and Orbit isn't touched. The window is drawn here (no real app, no
 personal data).
 """
 
@@ -132,7 +132,7 @@ def render(path: Path, paint, size=(W, H)) -> None:
 
 
 def guide_scene(lines, controls):
-    from samantha import guide, guide_overlay
+    from orbit import guide, guide_overlay
 
     r = rects()
 
@@ -146,7 +146,7 @@ def guide_scene(lines, controls):
 
 
 def companion_scene(state, text="", at=None, trail=False, pointer=(520, 300)):
-    from samantha import companion as C
+    from orbit import companion as C
 
     r = rects()
 
@@ -188,13 +188,13 @@ def _pointer(p) -> None:
 
 
 def pill_scene(target, text):
-    from samantha import pill
+    from orbit import pill
 
     def paint():
         from AppKit import NSFontAttributeName
         from Foundation import NSString
 
-        from samantha import brand
+        from orbit import brand
 
         draw_window()
         tw = NSString.stringWithString_(text).sizeWithAttributes_({NSFontAttributeName: brand.font(13, "medium")}
@@ -211,7 +211,7 @@ def pill_scene(target, text):
 def _pill_image(text, lay, above, tail_x):
     from AppKit import NSApplication, NSImage
 
-    from samantha import pill
+    from orbit import pill
 
     NSApplication.sharedApplication()
     if not pill._panel:

@@ -1,8 +1,8 @@
-"""Measure the "hey samantha" detector from files only (nothing is played, the mic is not used).
+"""Measure the "hey orbit" detector from files only (nothing is played, the mic is not used).
 
-usage: measure.py [--model samantha/models/hey_samantha.npz] [--cpu-seconds 300] [--threshold 0.5]
+usage: measure.py [--model orbit/models/hey_orbit.npz] [--cpu-seconds 300] [--threshold 0.5]
 Prints one JSON line: CPU % of one core and memory added while idle, false triggers per hour on long
-speech files, and the hit rate on held-out "hey samantha" clips run through the real streaming detector.
+speech files, and the hit rate on held-out "hey orbit" clips run through the real streaming detector.
 """
 from __future__ import annotations
 
@@ -57,26 +57,26 @@ CHECK = None
 
 
 def check(audio: np.ndarray, end_chunk: int) -> tuple[bool, str]:
-    """Stage 2 as in Samantha: Parakeet on the 2 s up to the trigger, her name must be in it."""
-    from samantha.wake import heard_name
-    end = (end_chunk + 1 + 4) * CHUNK  # Samantha waits 0.3 s more, then checks the last 2.5 s
+    """Stage 2 as in Orbit: Parakeet on the 2 s up to the trigger, its name must be in it."""
+    from orbit.wake import heard_name
+    end = (end_chunk + 1 + 4) * CHUNK  # Orbit waits 0.3 s more, then checks the last 2.5 s
     text = CHECK(audio[max(0, end - 40000): end])
-    return heard_name(text, ["samantha", "samanta"]), text
+    return heard_name(text, ["orbit", "orbits", "orbitz"]), text
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default=str(ROOT / "samantha/models/hey_samantha.npz"))
+    ap.add_argument("--model", default=str(ROOT / "orbit/models/hey_orbit.npz"))
     ap.add_argument("--cpu-seconds", type=float, default=300)
     ap.add_argument("--threshold", type=float, default=0.5)
     ap.add_argument("--check", action="store_true", help="also run stage 2 (Parakeet) on each trigger")
     a = ap.parse_args()
-    import numpy  # noqa: F401  (count numpy itself as already there, like in Samantha)
+    import numpy  # noqa: F401  (count numpy itself as already there, like in Orbit)
     import sounddevice  # noqa: F401
-    from samantha.stt import SileroVAD  # Samantha already runs onnxruntime for the VAD: count only what's new
+    from orbit.stt import SileroVAD  # Orbit already runs onnxruntime for the VAD: count only what's new
     SileroVAD()
     base = rss_mb()
-    from samantha.wake import WakeModel
+    from orbit.wake import WakeModel
     model = WakeModel(a.model)
     model.feed(np.zeros(CHUNK * 20, dtype=np.float32))
     added = rss_mb() - base
@@ -84,8 +84,8 @@ def main():
     if a.check:
         global CHECK
         from parakeet_mlx import from_pretrained
-        from samantha.config import load
-        from samantha.stt import Listener
+        from orbit.config import load
+        from orbit.stt import Listener
         lst = Listener(load()["stt"])
         lst.load()
         CHECK = lst.transcribe

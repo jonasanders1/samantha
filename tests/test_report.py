@@ -1,5 +1,5 @@
 """Result cards: a worker's report split into headline, body, sources (spoken part not repeated)."""
-from samantha.report import parse
+from orbit.report import parse
 
 FLAT = ("The Acme inbox has nothing from customers in the last 3 days. Everything is test traffic. Spoken summary: "
         "Nothing real needs your attention. Everything is test orders. Details: No customer mail since Dec 12. "
@@ -43,14 +43,14 @@ def test_short_answer_without_details():
 
 
 def test_spoken_summary_label_is_never_said():
-    from samantha.tasks import speakable_summary
+    from orbit.tasks import speakable_summary
 
     said, more = speakable_summary("Spoken summary: All good. Details:\n- one")
     assert said == "All good." and more
 
 
 def test_headline_then_table_without_details():
-    from samantha.report import parse
+    from orbit.report import parse
 
     r = parse("1 activity · 8.5 km in 52m\n\n| When | km |\n|---|---|\n| Tue 15 Dec 20:45 | 8.47 |")
     assert r.headline == "1 activity · 8.5 km in 52m"
@@ -58,7 +58,7 @@ def test_headline_then_table_without_details():
 
 
 def test_a_table_or_list_never_lands_in_the_headline():
-    from samantha.report import parse
+    from orbit.report import parse
 
     r = parse("| a | b |\n|---|---|\n| 1 | 2 |")
     assert r.headline == "" and r.body.startswith("| a | b |")

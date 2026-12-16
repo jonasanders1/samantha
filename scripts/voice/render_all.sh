@@ -16,7 +16,7 @@ run soprano          mlx-community/Soprano-1.1-80M-bf16 -
 run qwen3_tts_0_6b   mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit -
 run csm_1b           mlx-community/csm-1b-8bit -
 # macOS built-in voices (Premium/Enhanced ones only if downloaded in System Settings > Accessibility > Spoken Content)
-for v in Samantha Daniel Karen; do
+for v in Orbit Daniel Karen; do
   for i in 1 2 3; do
     s=$(sed -n "$((i+0))p" <<'S'
 Hi Alex, Globex fix is done: all 42 tests pass and the branch is pushed.

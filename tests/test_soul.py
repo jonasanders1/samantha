@@ -1,10 +1,10 @@
-from samantha import soul
-from samantha.guard import guard_system_prompt
+from orbit import soul
+from orbit.guard import guard_system_prompt
 
 
 def test_spoken_modes():
     assert soul.spoken_mode("Be serious") == "serious"
-    assert soul.spoken_mode("Samantha, have fun.") == "playful"
+    assert soul.spoken_mode("Orbit, have fun.") == "playful"
     assert soul.spoken_mode("okay, back to normal") == "balanced"
     assert soul.spoken_mode("be serious about the budget numbers") is None
     assert soul.spoken_mode("what's normal for a cat to eat") is None

@@ -18,7 +18,7 @@ Begin" (which hides the cursor and grabs the trackpad until a key is pressed). D
    window="<document name>")`.
 2. Turn on Markup Draw: `ui_do(app="Preview", steps=[{"do": "click", "label": "Draw"}])` (the toolbar
    checkbox "Draw"; show the Markup toolbar first with View > Show Markup Toolbar if it isn't there).
-3. Find where the signature goes: `mcp__samantha__screenshot`, Read it (pixels are screen points), and pick a
+3. Find where the signature goes: `mcp__orbit__screenshot`, Read it (pixels are screen points), and pick a
    rect [x, y, width, height] over the signature line, about 4:1 wide.
 4. Draw the name in cursive: `ui_draw(app="Preview", rect=[...], strokes=[...])`:
    - points are fractions of the rect (0,0 top left); baseline ~0.7, x-height ~0.45, tall letters to ~0.1,

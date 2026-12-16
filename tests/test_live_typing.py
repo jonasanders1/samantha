@@ -1,12 +1,12 @@
-"""Typing to her looks exactly like talking to her: same font, size, line height and wrapping, no layout shift."""
+"""Typing to its looks exactly like talking to it: same font, size, line height and wrapping, no layout shift."""
 import time
 
 import pytest
 
 AppKit = pytest.importorskip("AppKit")
 
-from samantha import live_panel as L  # noqa: E402
-from samantha.live import LiveFeed  # noqa: E402
+from orbit import live_panel as L  # noqa: E402
+from orbit.live import LiveFeed  # noqa: E402
 
 SHORT = "Ring Per på 41 22 33 44"
 LONG = ("Okay so for the Acme deck I want the cover to be black with the logo in the middle, then a slide about "
@@ -89,5 +89,5 @@ def test_the_live_window_shows_one_status_line_and_a_quiet_footer():
     feed.heard("Make the Acme deck")
     feed.tool("mcp__paper__get_deck")
     feed.tool("mcp__paper__add_slide")
-    assert str(lp.her.stringValue()) == "Making it in Paper…"
+    assert str(lp.reply.stringValue()) == "Making it in Paper…"
     assert str(lp.status.stringValue()) == "Working"            # no "· step 2"

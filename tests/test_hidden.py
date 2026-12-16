@@ -1,6 +1,6 @@
 import asyncio
 
-from samantha import hidden as H
+from orbit import hidden as H
 
 
 def test_keys_codes_passwords_cards_become_placeholders():

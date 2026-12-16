@@ -1,5 +1,5 @@
 """The permission setup asks only for what's missing and opens its System Settings page."""
-from samantha import permissions as P
+from orbit import permissions as P
 
 
 def test_setup_asks_only_for_missing_permissions(monkeypatch):

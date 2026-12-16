@@ -1,7 +1,7 @@
 """The companion: its states over time, the flight and trail, the shake, Reduce Motion, where it rests."""
 import pytest
 
-from samantha import companion as C
+from orbit import companion as C
 
 SCREEN = (0.0, 0.0, 1440.0, 900.0)
 
@@ -11,7 +11,7 @@ def test_hidden_when_idle_and_by_the_pointer_when_listening():
     assert not m.frame(0)["visible"]
     m.set_state("listening", 0.0, pointer=(500, 400), screen=SCREEN)
     f = m.frame(0.0)
-    assert f["visible"] and f["point"] == (518, 420) and f["animating"]  # the bars move while she listens
+    assert f["visible"] and f["point"] == (518, 420) and f["animating"]  # the bars move while it listens
 
 
 def test_rest_stays_on_screen_and_goes_left_at_the_right_edge():
@@ -103,7 +103,7 @@ def test_without_a_main_loop_calls_do_nothing():
 
 
 def test_uiax_marks_where_it_acts_even_in_background(monkeypatch):
-    from samantha import uiax
+    from orbit import uiax
 
     seen = []
     monkeypatch.setattr(C, "work_at", lambda x, y: seen.append((x, y)))

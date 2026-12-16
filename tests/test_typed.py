@@ -1,5 +1,5 @@
-"""Typing to Samantha: the inbox, learning names a spoken request got wrong, and the type-box shortcut."""
-from samantha import typed
+"""Typing to Orbit: the inbox, learning names a spoken request got wrong, and the type-box shortcut."""
+from orbit import typed
 
 
 def setup_function(_):
@@ -72,8 +72,8 @@ def _loop(presses, handled, ask=None, answers=None, learned=None, monkeypatch=No
 
     import numpy as np
 
-    import samantha.assistant as A
-    from samantha.conversation import Conversation
+    import orbit.assistant as A
+    from orbit.conversation import Conversation
 
     steps = iter(presses)
 
@@ -132,7 +132,7 @@ def _loop(presses, handled, ask=None, answers=None, learned=None, monkeypatch=No
             pass
 
     monkeypatch.setattr(A, "tick", lambda *a: None)
-    monkeypatch.setattr("samantha.vocabulary.add", lambda w, h="": learned.append((w, h)) if learned is not None else None)
+    monkeypatch.setattr("orbit.vocabulary.add", lambda w, h="": learned.append((w, h)) if learned is not None else None)
     conv = Conversation(speak=lambda t: None)
     A._push_loop({"trigger": {"voice_answer_s": 0}}, J(), conv, Lst(), Spk(), Trig(), lambda s: None,
                  lambda: "", 0)

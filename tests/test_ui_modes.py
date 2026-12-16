@@ -1,10 +1,10 @@
-"""Background and watch modes (samantha.uiax): switching, double Esc, the touch pause and the spoken note."""
+"""Background and watch modes (orbit.uiax): switching, double Esc, the touch pause and the spoken note."""
 import time
 
 import pytest
 
-from samantha import config as config_mod
-from samantha import uiax
+from orbit import config as config_mod
+from orbit import uiax
 
 
 @pytest.fixture(autouse=True)
@@ -85,6 +85,6 @@ def test_save_value_rewrites_one_setting(tmp_path, monkeypatch):
 
 
 def test_marker_sits_centred_on_the_point():
-    from samantha import marker
+    from orbit import marker
 
     assert marker.cocoa_origin(100, 50, 1000) == (100 - marker.SIZE / 2, 950 - marker.SIZE / 2)

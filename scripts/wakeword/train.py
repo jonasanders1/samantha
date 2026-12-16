@@ -1,12 +1,12 @@
-"""Train the "hey samantha" openWakeWord model: a small classifier on openWakeWord's speech embeddings.
+"""Train the "hey orbit" openWakeWord model: a small classifier on openWakeWord's speech embeddings.
 
 Data (wakeword-data/, not in git):
-  clips/pos/*.wav       synthetic "hey samantha" (macOS say, Kokoro, Chatterbox), 16 kHz
+  clips/pos/*.wav       synthetic "hey orbit" (macOS say, Kokoro, Chatterbox), 16 kHz
   clips/neg/*.wav       synthetic confusables ("hey sam", "samsung", "hey siri", ...)
   acav_part.npy         part of openWakeWord's precomputed negative features (general audio, speech, music)
   validation_set_features.npy   ~11 h of other audio, only used to count false triggers
 
-usage: train.py [--out samantha/models/hey_samantha.npz]
+usage: train.py [--out orbit/models/hey_orbit.npz]
 Prints a JSON line with the held-out hit rate and false triggers per hour.
 """
 from __future__ import annotations
@@ -227,7 +227,7 @@ def false_triggers_per_hour(model, threshold: float, refractory: int = 25, half:
 
 
 def export(model, out: Path) -> None:
-    """Weights as plain arrays (.npz): samantha/wake.py runs the small network with numpy."""
+    """Weights as plain arrays (.npz): orbit/wake.py runs the small network with numpy."""
     out.parent.mkdir(parents=True, exist_ok=True)
     l1, ln, l2, l3 = model[1], model[2], model[5], model[7]
     t = lambda x: x.detach().numpy().astype(np.float32)
@@ -237,7 +237,7 @@ def export(model, out: Path) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(ROOT / "samantha/models/hey_samantha.npz"))
+    ap.add_argument("--out", default=str(ROOT / "orbit/models/hey_orbit.npz"))
     ap.add_argument("--neg", type=int, default=250000)
     ap.add_argument("--epochs", type=int, default=12)
     ap.add_argument("--threshold", type=float, default=0.5)

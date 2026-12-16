@@ -1,5 +1,5 @@
 """Speech clean-up: removes hesitations and stutters, never changes meaning (cases from real dictations)."""
-from samantha.cleanup import clean
+from orbit.cleanup import clean
 
 
 def test_fillers_and_stutters():

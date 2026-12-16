@@ -8,12 +8,12 @@
 <rect x="40" y="96" width="320" height="92" rx="14" fill="#1d1d22" stroke="#2d2c34" stroke-width="1"/>
 <circle cx="64" cy="123" r="5" fill="#ff7a1a"/>
 <text x="78" y="129" fill="#ffffff" font-size="19" font-weight="650">You</text>
-<text x="60" y="154" fill="#c9c5be" font-size="14.5">“Hey Samantha…” or tap Right ⌘</text>
+<text x="60" y="154" fill="#c9c5be" font-size="14.5">“Hey Orbit…” or tap Right ⌘</text>
 <text x="60" y="173" fill="#c9c5be" font-size="14.5">English or Norwegian</text>
 <rect x="40" y="220" width="320" height="92" rx="14" fill="#1d1d22" stroke="#2d2c34" stroke-width="1"/>
 <text x="60" y="253" fill="#ffffff" font-size="19" font-weight="650">Wake word</text>
 <text x="60" y="278" fill="#c9c5be" font-size="14.5">~200k-weight net on 80 ms frames,</text>
-<text x="60" y="297" fill="#c9c5be" font-size="14.5">then a check for her name</text>
+<text x="60" y="297" fill="#c9c5be" font-size="14.5">then a check for its name</text>
 <rect x="40" y="344" width="320" height="92" rx="14" fill="#1d1d22" stroke="#2d2c34" stroke-width="1"/>
 <text x="60" y="377" fill="#ffffff" font-size="19" font-weight="650">Speech to text</text>
 <text x="60" y="402" fill="#c9c5be" font-size="14.5">Parakeet TDT (English)</text>

@@ -1,5 +1,5 @@
 {
-  "_comment": "Extra MCP servers for Samantha's background tasks only (the guard never loads them). Your own list lives in integrations/worker-mcp.json in her home folder; this is only an example.",
+  "_comment": "Extra MCP servers for Orbit's background tasks only (the guard never loads them). Your own list lives in integrations/worker-mcp.json in its home folder; this is only an example.",
   "fetch": {
     "command": "uvx",
     "args": [

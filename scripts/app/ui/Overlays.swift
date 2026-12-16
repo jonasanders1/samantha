@@ -1,4 +1,4 @@
-// The things Samantha draws over other apps: Guide mode's shapes (guide_overlay.py), the companion mark
+// The things Orbit draws over other apps: Guide mode's shapes (guide_overlay.py), the companion mark
 // (companion.py), the watch-mode ring and hand mode's grip (marker.py), and the yes/no pill at a control (pill.py).
 // Where things go is still worked out in Python (tested there); this draws them and runs the animations.
 // Positions arrive in Accessibility points: origin top-left of the main screen, y down.
@@ -155,7 +155,7 @@ final class GuideView: ScreenView {
         path.lineWidth = 1; Brand.ns("border").setStroke(); path.stroke()
         c(p).setFill()
         NSBezierPath(ovalIn: NSRect(x: rr.minX + 16, y: rr.minY + 20, width: 8, height: 8)).fill()
-        drawText("Samantha", at: CGPoint(x: rr.minX + 30, y: rr.minY + 15), size: 12, weight: "semibold", color: "secondary")
+        drawText("Orbit", at: CGPoint(x: rr.minX + 30, y: rr.minY + 15), size: 12, weight: "semibold", color: "secondary")
         drawText(text, at: CGPoint(x: rr.minX + 16, y: rr.minY + 40), size: 13, weight: "regular", color: "text2", width: r.width - 32)
     }
 }
@@ -302,7 +302,7 @@ final class CompanionView: ScreenView {
             let attrs: [NSAttributedString.Key: Any] = [.font: Brand.nsFont(12, "medium"), .foregroundColor: Brand.ns("text")]
             let sz = (text as NSString).size(withAttributes: attrs)
             let bw = sz.width + 20
-            // right of the mark, else left of it; inside her window and the screen (companion.text_x)
+            // right of the mark, else left of it; inside its window and the screen (companion.text_x)
             let screenRight = o.x + bounds.width
             let lo = window_.map { $0.minX }
             let hi = window_.map { min($0.maxX, screenRight) } ?? screenRight

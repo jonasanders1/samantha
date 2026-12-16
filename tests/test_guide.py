@@ -3,8 +3,8 @@ import threading
 
 import pytest
 
-from samantha import guide, uiax
-from samantha.guide import Bad, parse, place
+from orbit import guide, uiax
+from orbit.guide import Bad, parse, place
 
 SCREEN = [(0.0, 0.0, 1440.0, 900.0)]
 
@@ -102,7 +102,7 @@ def test_everything_stays_on_screen():
 
 @pytest.mark.parametrize("text,yes", [
     ("How do I turn on Bluetooth?", True), ("where is the export button", True), ("Show me where Wi-Fi is", True),
-    ("guide me through making a new folder", True), ("just show me", True), ("Samantha, how can I mute Slack", True),
+    ("guide me through making a new folder", True), ("just show me", True), ("Orbit, how can I mute Slack", True),
     ("show me", False), ("open Safari", False), ("send Ola a message", False), ("turn on Bluetooth", False),
 ])
 def test_guide_requests(text, yes):
@@ -154,7 +154,7 @@ def test_a_guide_request_refuses_only_in_its_own_thread():
 
 
 def test_instant_commands_are_refused_while_guiding(monkeypatch):
-    from samantha import instant
+    from orbit import instant
 
     monkeypatch.setattr(uiax, "frontmost", lambda: (object(), "Notes"))
     with uiax.guide_request(True):
@@ -165,9 +165,9 @@ def test_instant_commands_are_refused_while_guiding(monkeypatch):
 def test_guard_tools_refuse_acting_for_a_guide_request_but_tasks_do_not(monkeypatch, tmp_path):
     import asyncio
 
-    from samantha.agent_tools import ui_tools
+    from orbit.agent_tools import ui_tools
 
-    monkeypatch.setenv("SAMANTHA_ACTING_LOCK", str(tmp_path / "lock"))
+    monkeypatch.setenv("ORBIT_ACTING_LOCK", str(tmp_path / "lock"))
     monkeypatch.setattr(uiax, "REQUEST_GUIDE", [True])
     monkeypatch.setattr(uiax, "_press", lambda mods, key: None)
     monkeypatch.setattr(uiax, "_focus_signature", lambda: None)
@@ -180,7 +180,7 @@ def test_guard_tools_refuse_acting_for_a_guide_request_but_tasks_do_not(monkeypa
 
 
 def test_ui_guide_draws_on_controls_from_the_last_look(monkeypatch):
-    from samantha import guide_overlay
+    from orbit import guide_overlay
 
     drawn = []
     monkeypatch.setattr(guide_overlay, "show", lambda placed, replace=True: drawn.extend(placed))

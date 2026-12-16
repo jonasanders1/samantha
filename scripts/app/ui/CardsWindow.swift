@@ -1,4 +1,4 @@
-// Samantha's cards (top right), as samantha/panel.py: the confirm card (needs your OK), running tasks, and a
+// Orbit's cards (top right), as orbit/panel.py: the confirm card (needs your OK), running tasks, and a
 // finished task's result (headline, tiles / grid / sleep stages / text, sources).
 import AppKit
 import SwiftUI
@@ -116,7 +116,7 @@ struct LogoTile: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 24 * 0.225).fill(Brand.c("bg"))
-            LogoBars().padding(24 * 0.08)
+            LogoRings().padding(24 * 0.11)
         }.frame(width: 24, height: 24)
     }
 }
@@ -180,7 +180,7 @@ struct CardsView: View {
 
     private func confirm(_ q: Question) -> some View {
         Card {
-            Header(text: "Samantha needs your OK")
+            Header(text: "Orbit needs your OK")
             Text(q.text).font(Brand.font(19, "semibold")).foregroundStyle(Brand.c("text")).fixedSize(horizontal: false, vertical: true)
             if !q.sentence.isEmpty {
                 Text(q.sentence).font(Brand.font(14)).foregroundStyle(Brand.c("secondary")).fixedSize(horizontal: false, vertical: true)

@@ -1,8 +1,8 @@
 """Mic sensitivity: a voice close to the Mac passes, a quieter one across the room doesn't at the higher steps."""
 import numpy as np
 
-from samantha import sensitivity
-from samantha.sensitivity import Sensitivity
+from orbit import sensitivity
+from orbit.sensitivity import Sensitivity
 
 
 def tone(db, n=512):

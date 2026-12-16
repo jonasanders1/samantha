@@ -1,16 +1,16 @@
-"""Deciding whether an utterance is for Samantha: transcript name, fuzzy name, wake-word score."""
+"""Deciding whether an utterance is for Orbit: transcript name, fuzzy name, wake-word score."""
 
 import numpy as np
 import pytest
 
-from samantha.stt import WakeDetector
-from samantha.trigger import address, name_likeness
+from orbit.stt import WakeDetector
+from orbit.trigger import address, name_likeness
 
-NAMES = ["samantha", "jarvis", "jervis", "jarvi", "javis"]
+NAMES = ["orbit", "jarvis", "jervis", "jarvi", "javis"]
 
 
 @pytest.mark.parametrize("text,wake,command,reason", [
-    ("Samantha, open Safari.", 0.0, "open Safari.", "name"),
+    ("Orbit, open Safari.", 0.0, "open Safari.", "name"),
     ("Hey Jervis, pause the music.", 0.0, "pause the music.", "name"),
     ("Jarvas, open safari.", 0.0, "Open safari", "name"),           # near-exact mishearing
     ("H. RBS, can you play um", 0.9, "Can you play um", "wake"),      # name dropped, wake model heard it

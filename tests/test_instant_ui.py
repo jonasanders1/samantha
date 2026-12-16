@@ -1,10 +1,10 @@
 """The instant lane in the app in front: scroll, again, tabs, zoom, press, type, open (no model, same risk gate)."""
 import pytest
 
-from samantha import instant, uiax
-from samantha.agent_core import ui_ask
-from samantha.instant import UiCall
-from samantha.tools import ToolCall
+from orbit import instant, uiax
+from orbit.agent_core import ui_ask
+from orbit.instant import UiCall
+from orbit.tools import ToolCall
 
 APPS = {"safari": "Safari", "google chrome": "Google Chrome", "slack": "Slack", "visual studio code":
         "Visual Studio Code", "notes": "Notes", "system settings": "System Settings"}
@@ -12,7 +12,7 @@ APPS = {"safari": "Safari", "google chrome": "Google Chrome", "slack": "Slack", 
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
-    from samantha.tools import macos
+    from orbit.tools import macos
 
     monkeypatch.setattr(macos, "DRY_RUN", False)  # another test may have left the dry run on
     instant._last_scroll[0] = None
@@ -151,7 +151,7 @@ class FakeConv:
 def test_assistant_asks_before_a_risky_instant_step(monkeypatch, yes):
     import types
 
-    from samantha import assistant as A
+    from orbit import assistant as A
 
     done = []
     monkeypatch.setattr(uiax, "frontmost", lambda: (object(), "Slack"))
@@ -168,7 +168,7 @@ def test_assistant_asks_before_a_risky_instant_step(monkeypatch, yes):
 def test_assistant_does_an_ordinary_step_without_asking(monkeypatch):
     import types
 
-    from samantha import assistant as A
+    from orbit import assistant as A
 
     done = []
     monkeypatch.setattr(uiax, "frontmost", lambda: (object(), "Google Chrome"))

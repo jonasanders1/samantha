@@ -1,9 +1,9 @@
 """The confirmation pill at the target: what it says, where it goes, which button a click is on."""
 import pytest
 
-from samantha import pill, uiax
-from samantha.agent_core import ui_ask
-from samantha.conversation import Conversation
+from orbit import pill, uiax
+from orbit.agent_core import ui_ask
+from orbit.conversation import Conversation
 
 SCREEN = [(0.0, 0.0, 1440.0, 900.0)]
 
@@ -75,7 +75,7 @@ def test_a_risky_click_asks_with_a_target_for_the_pill(monkeypatch):
 def test_the_question_carries_the_target_to_the_screen(monkeypatch):
     import threading
 
-    from samantha.agent_core import Ask
+    from orbit.agent_core import Ask
 
     conv = Conversation(speak=lambda t: None)
     got = []

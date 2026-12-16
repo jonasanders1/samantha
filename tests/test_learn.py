@@ -1,6 +1,6 @@
 import pytest
 
-from samantha import learn
+from orbit import learn
 
 
 @pytest.fixture(autouse=True)

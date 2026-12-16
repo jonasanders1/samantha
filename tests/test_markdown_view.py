@@ -1,5 +1,5 @@
-from samantha.markdown_view import to_html
-from samantha.panel import split_report
+from orbit.markdown_view import to_html
+from orbit.panel import split_report
 
 
 def test_lists_keep_numbering_across_blank_lines_and_nesting():

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Start the Samantha menu bar app at login.   Remove with: scripts/install_launch_agent.sh --remove
+# Start the Orbit menu bar app at login.   Remove with: scripts/install_launch_agent.sh --remove
 set -euo pipefail
 cd "$(dirname "$0")/.."
-LABEL="local.samantha.assistant"
+LABEL="local.orbit.assistant"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 if [[ "${1:-}" == "--remove" ]]; then
@@ -18,18 +18,18 @@ cat > "$PLIST" <<PL
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key><array>
-    <string>$PWD/.venv/bin/python</string><string>-m</string><string>samantha.menubar</string>
+    <string>$PWD/.venv/bin/python</string><string>-m</string><string>orbit.menubar</string>
   </array>
   <key>WorkingDirectory</key><string>$PWD</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ProcessType</key><string>Interactive</string>
-  <key>StandardOutPath</key><string>$PWD/logs/samantha.out.log</string>
-  <key>StandardErrorPath</key><string>$PWD/logs/samantha.err.log</string>
+  <key>StandardOutPath</key><string>$PWD/logs/orbit.out.log</string>
+  <key>StandardErrorPath</key><string>$PWD/logs/orbit.err.log</string>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
 </dict></plist>
 PL
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "Installed. Samantha now starts at login. Logs: $PWD/logs/"
+echo "Installed. Orbit now starts at login. Logs: $PWD/logs/"
 echo "macOS will ask for Microphone, Accessibility/Input Monitoring and Automation for $PWD/.venv/bin/python."

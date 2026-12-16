@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup for Samantha on an Apple Silicon Mac.
+# One-time setup for Orbit on an Apple Silicon Mac.
 # Installs Homebrew packages, a Python venv, the Python packages, and downloads
 # all four models (about 4 GB). Safe to run again.
 set -euo pipefail
@@ -7,8 +7,8 @@ cd "$(dirname "$0")/.."
 
 say_step() { printf "\n\033[1m==> %s\033[0m\n" "$1"; }
 
-[[ "$(uname -s)" == "Darwin" ]] || { echo "Samantha needs macOS."; exit 1; }
-[[ "$(uname -m)" == "arm64" ]] || { echo "Samantha needs an Apple Silicon (M-series) Mac."; exit 1; }
+[[ "$(uname -s)" == "Darwin" ]] || { echo "Orbit needs macOS."; exit 1; }
+[[ "$(uname -m)" == "arm64" ]] || { echo "Orbit needs an Apple Silicon (M-series) Mac."; exit 1; }
 command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh"; exit 1; }
 
 say_step "Homebrew packages (ollama, ffmpeg, portaudio)"
@@ -34,13 +34,13 @@ if ! curl -s localhost:11434/api/version >/dev/null; then
   brew services start ollama
   for _ in $(seq 1 20); do curl -s localhost:11434/api/version >/dev/null && break; sleep 1; done
 fi
-MODEL="$(.venv/bin/python -c 'from samantha.config import load; print(load()["llm"]["model"])')"
+MODEL="$(.venv/bin/python -c 'from orbit.config import load; print(load()["llm"]["model"])')"
 say_step "Language model: $MODEL"
 ollama pull "$MODEL"
 
 say_step "Speech models (Parakeet, Kokoro)"
 .venv/bin/python - <<'PY'
-from samantha.config import load
+from orbit.config import load
 cfg = load()
 from parakeet_mlx import from_pretrained
 from_pretrained(cfg["stt"]["model"]); print("Parakeet ready")
@@ -50,15 +50,15 @@ list(m.generate(text="Hello.", voice=cfg["tts"]["voice"], lang_code=cfg["tts"]["
 PY
 
 say_step "Checking everything"
-.venv/bin/python -m samantha.doctor || true
+.venv/bin/python -m orbit.doctor || true
 
 cat <<'MSG'
 
 Setup done. Next:
   source .venv/bin/activate
-  python -m samantha --text --dry-run     # step 2: type commands, nothing runs
-  python -m samantha.eval                 # tool accuracy on 32 test commands
-  python -m samantha --text               # type commands, actions run
-  python -m samantha --trigger enter      # voice: press Enter, then speak
-  python -m samantha                      # voice: tap right Option, then speak
+  python -m orbit --text --dry-run     # step 2: type commands, nothing runs
+  python -m orbit.eval                 # tool accuracy on 32 test commands
+  python -m orbit --text               # type commands, actions run
+  python -m orbit --trigger enter      # voice: press Enter, then speak
+  python -m orbit                      # voice: tap right Option, then speak
 MSG

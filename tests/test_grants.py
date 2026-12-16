@@ -1,8 +1,8 @@
 """Standing permissions: a yes is remembered for the kind of step, except sending, deleting and paying."""
 import asyncio
 
-from samantha import grants
-from samantha.agent_core import Gate
+from orbit import grants
+from orbit.agent_core import Gate
 
 
 def run(gate, tool, inp):
@@ -51,15 +51,15 @@ def test_kinds_of_steps():
     assert grants.key("Edit", {"file_path": "/a/b/c.py"}) == "Edit in /a/b"
     assert grants.key("Bash", {"command": "cd /x && git commit -m hi"}) == "Bash: git commit"
     assert grants.key("Bash", {"command": "FOO=1 ls -la"}) == "Bash: ls"
-    assert grants.key("mcp__samantha__ui_click", {}, 'Press "Save" in Notes (title: x)?') == 'In apps: Press "Save" in Notes'
-    assert grants.always_asks("mcp__samantha__ui_click", {}, 'Press "Send" in Slack?')
-    assert grants.always_asks("mcp__samantha__ui_click", {}, 'Press "Slett" in Mail?')
-    assert not grants.always_asks("mcp__samantha__ui_click", {}, 'Press "Save" in Notes?')
+    assert grants.key("mcp__orbit__ui_click", {}, 'Press "Save" in Notes (title: x)?') == 'In apps: Press "Save" in Notes'
+    assert grants.always_asks("mcp__orbit__ui_click", {}, 'Press "Send" in Slack?')
+    assert grants.always_asks("mcp__orbit__ui_click", {}, 'Press "Slett" in Mail?')
+    assert not grants.always_asks("mcp__orbit__ui_click", {}, 'Press "Save" in Notes?')
 
 
 def test_norwegian_drafts_are_read_back_in_english():
-    from samantha import language
-    from samantha.agent_core import readback
+    from orbit import language
+    from orbit.agent_core import readback
 
     assert language.is_norwegian("Hei pappa, jeg kommer hjem på fredag. Ses!")
     assert not language.is_norwegian("Hi Dad, I'll be home on Friday. See you!")

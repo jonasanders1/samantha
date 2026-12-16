@@ -1,4 +1,4 @@
-"""One worker at a time on the mouse and keyboard (samantha.acting), and she stays free while they wait."""
+"""One worker at a time on the mouse and keyboard (orbit.acting), and it stays free while they wait."""
 import asyncio
 import subprocess
 import sys
@@ -7,12 +7,12 @@ import time
 
 import pytest
 
-from samantha import acting, uiax
+from orbit import acting, uiax
 
 
 @pytest.fixture(autouse=True)
 def own_lock(tmp_path, monkeypatch):
-    monkeypatch.setenv("SAMANTHA_ACTING_LOCK", str(tmp_path / "acting.lock"))
+    monkeypatch.setenv("ORBIT_ACTING_LOCK", str(tmp_path / "acting.lock"))
     monkeypatch.setattr(acting, "POLL_S", 0.01)
 
 
@@ -110,7 +110,7 @@ def test_esc_stops_a_wait(monkeypatch):
 
 HOLD = """
 import sys, time
-from samantha import acting
+from orbit import acting
 with acting.acting("Task Other process", wait_s=1):
     print("held", flush=True)
     time.sleep(float(sys.argv[1]))
@@ -147,7 +147,7 @@ def test_a_crashed_process_lets_go_at_once():
 def test_guard_stays_free_while_one_task_acts_and_another_waits(monkeypatch):
     """A task holds the screen, a second task's ui_ step waits in its own thread: the guard's loop keeps
     answering, task tracking reads fine, and the guard's own UI step gives up fast instead of hanging."""
-    from samantha.agent_tools import ui_tools
+    from orbit.agent_tools import ui_tools
 
     monkeypatch.setattr(uiax, "scroll", lambda d="down", n=5, i=None, app_name=None: "Scrolled.")
     release = threading.Event()
@@ -184,7 +184,7 @@ def test_guard_stays_free_while_one_task_acts_and_another_waits(monkeypatch):
 
 
 def test_task_list_says_who_has_the_screen():
-    from samantha.tasks import _screen_status
+    from orbit.tasks import _screen_status
 
     with acting.acting("Task Mail", wait_s=1):
         assert _screen_status() == "Task Mail is using the screen."

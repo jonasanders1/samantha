@@ -1,16 +1,16 @@
-# Samantha settings. Every value here has a default in samantha/config.py.
+# Orbit settings. Every value here has a default in orbit/config.py.
 
 brain: claude                     # claude = v2 (Claude Code guard + background workers); local = v1 (Ollama Nemotron)
 
 agent:                            # v2: everything you say goes to a Claude Code "guard" on your Claude plan
-  soul: true                      # Samantha's personality (agent/soul.md); turn off with false
+  soul: true                      # Orbit's personality (agent/soul.md); turn off with false
   personality: balanced           # playful | balanced | serious (menu, or say "be serious" / "have fun" / "normal")
   guard_model: claude-sonnet-5-5  # the one you talk to: fast; hands long jobs to workers
   worker_model: claude-sonnet-5-5         # background tasks (research, documents, decks, lookups)
   worker_coding_model: claude-opus-5-5    # tasks the guard marks as coding (changing code in a repo)
   ui_model: haiku                 # "mac-hands": clicking through an app on a fast model (Claude Code's alias; "" = off)
   prewarm: true                   # on the wake word: reconnect Claude Code if needed and read the front window ahead
-  ui_mode: background             # background: apps stay behind while she works; watch: they come forward with a click marker
+  ui_mode: background             # background: apps stay behind while it works; watch: they come forward with a click marker
   hide_secrets: true              # keys, passwords, one-time codes, card/ID numbers -> [SECRET_n] before Claude sees them
   learn: true                     # after a personal chat, Haiku notes lasting facts in me/facts.md (yours to trim)
   learn_model: haiku
@@ -27,19 +27,19 @@ agent:                            # v2: everything you say goes to a Claude Code
   timeout_s: 120                  # the guard's own answer
   guard_idle_reset_s: 1800        # start a fresh guard conversation after 30 min of quiet (memory.md carries over)
   write_roots: [~/.superset/worktrees, ~/.paradev/worktrees, /tmp]   # workers edit files here without asking
-  mcp_exclude: [mcp-unity, pencil, langsmith, claude_ai_Spotify]                 # MCP servers Samantha never loads
-  worker_mcp: worker-mcp.json        # extra MCP servers for background tasks only (your list is in her home folder)
+  mcp_exclude: [mcp-unity, pencil, langsmith, claude_ai_Spotify]                 # MCP servers Orbit never loads
+  worker_mcp: worker-mcp.json        # extra MCP servers for background tasks only (your list is in its home folder)
   # Tools from those servers a task may use without asking (everything else, e.g. writing files or
   # notes, reminders, events) is asked once per task (a yes covers the rest of it). The browser is headless, private, signed out.
   worker_auto:
     - '^mcp__(fetch|time)__'
-  guard_settings: [project]       # the guard loads only Samantha's own settings (no global hooks/plugins): faster, cheaper
+  guard_settings: [project]       # the guard loads only Orbit's own settings (no global hooks/plugins): faster, cheaper
   guard_exclude: []   # the guard hands those jobs to workers
   read_only_patterns: null        # regexes for MCP tool names that run without asking (default: get/list/search/read...)
   notifications: true             # macOS notification when a task finishes
-  ack_sound: /System/Library/Sounds/Tink.aiff   # quiet tick when Samantha heard a command ("" = none)
+  ack_sound: /System/Library/Sounds/Tink.aiff   # quiet tick when Orbit heard a command ("" = none)
   ack_volume: 0.25
-  greeting: false                 # say "Samantha online" at start
+  greeting: false                 # say "Orbit online" at start
   context:
     enabled: true                 # send a small Mac snapshot (time, app, page, clipboard, music) with each request
     browser_url: true
@@ -64,12 +64,12 @@ stt:
   vad_threshold: 0.5              # Silero speech probability
   sensitivity: 2                  # mic sensitivity 1-5 or auto (menu slider): 2 = normal, 5 = close voice only
   silence_ms: 700                 # stop recording after this much silence
-  voice_silence_ms: 1000          # hands-free turns (Hey Samantha, listening on): pause that ends it
+  voice_silence_ms: 1000          # hands-free turns (Hey Orbit, listening on): pause that ends it
   voice_grace_s: 5                # hands-free: wait this long for you to start talking
   voice_min_speech_ms: 250        # hands-free: speech this long before it counts (not a breath or "...tha")
   max_seconds: 15                 # hard cap on one command
   no_speech_timeout_s: 5          # give up if nothing is said
-  input_device: null              # null = default mic; run `python -m samantha --list-devices`
+  input_device: null              # null = default mic; run `python -m orbit --list-devices`
   capture: auto                   # auto | aec | mic. aec: remove what the Mac plays (YouTube, music) from the mic
   echo_delay_ms: 0                # extra delay hint for the echo canceller (0 = let it find the delay)
   echo_canceller: webrtc          # webrtc (AEC3, ~20 dB on this Mac) | linear (only ~5 dB on the real Mac: don't)
@@ -88,25 +88,25 @@ tts:
   speed: 1.1
 
 trigger:
-  mode: push                      # push = keyboard shortcut (mic closed otherwise) | always = say "Samantha" | hotkey | wakeword | enter
+  mode: push                      # push = keyboard shortcut (mic closed otherwise) | always = say "Orbit" | hotkey | wakeword | enter
   shortcut: <cmd_r>               # push mode key. Also <alt_r>, <ctrl_r>, <ctrl>+<alt>+<space>
-  type_shortcut: <cmd>+<shift>+<space>   # opens the box to type to her instead of talking ("" = off)
+  type_shortcut: <cmd>+<shift>+<space>   # opens the box to type to it instead of talking ("" = off)
   press: toggle                   # toggle = tap to start, tap again to stop (pause as long as you like) | auto = stop when you go quiet
   max_listen_s: 180               # a toggle recording stops by itself after this long
-  voice_wake: true                # push mode: say "Hey Samantha" to start a turn (tiny always-on detector; menu bar switch)
-  voice_wake_threshold: 0.5       # detector score that counts as "Hey Samantha" (higher = fewer false starts)
-  voice_wake_check: true          # confirm her name with the speech model before the chime
-  answer_wait_s: 90               # yes/no questions: how long Samantha waits for you to tap and answer
+  voice_wake: true                # push mode: say "Hey Orbit" to start a turn (tiny always-on detector; menu bar switch)
+  voice_wake_threshold: 0.5       # detector score that counts as "Hey Orbit" (higher = fewer false starts)
+  voice_wake_check: true          # confirm its name with the speech model before the chime
+  answer_wait_s: 90               # yes/no questions: how long Orbit waits for you to tap and answer
   voice_answer_s: 15              # after a question, the mic opens this long for a spoken yes/no (0 = shortcut only)
-  require_name: true              # always mode: only answer when you say the name ("Samantha, open Safari")
-  names: [samantha, samanta, jarvis]   # spellings the speech model may produce for her name
+  require_name: true              # always mode: only answer when you say the name ("Orbit, open Safari")
+  names: [orbit, orbits, orbitz, jarvis]   # spellings the speech model may produce for its name
   wake_model: true                # also listen with openWakeWord's "hey jarvis" model (catches a misheard name)
-  wake_threshold: 0.2             # wake score that alone means "this is for Samantha"
+  wake_threshold: 0.2             # wake score that alone means "this is for Orbit"
   wake_weak_threshold: 0.1        # lower score: enough when the first word sounds like "Jarvis" ("Davis")
-  follow_up_s: 8                  # after she replies, listen this long for you to go on, no name or shortcut needed
-  follow_up: always               # keep listening after she replies: always | question | off (menu toggle; Esc stops)
+  follow_up_s: 8                  # after it replies, listen this long for you to go on, no name or shortcut needed
+  follow_up: always               # keep listening after it replies: always | question | off (menu toggle; Esc stops)
   interrupt_wake_level: 0.6        # saying "hey Jarvis" this clearly while it talks cuts it off (needs echo cancelling)
-  show_ignored: false             # print background speech that wasn't for Samantha (debugging)
+  show_ignored: false             # print background speech that wasn't for Orbit (debugging)
   hotkey: <alt_r>                 # pynput key. Tap it, then speak.
   wakeword_model: hey_jarvis      # openWakeWord built-in model
   wakeword_threshold: 0.5
@@ -124,11 +124,11 @@ claude:                           # Claude Code bridge: Slack, Gmail, Calendar, 
   read_only_patterns: null        # regexes for MCP tool names that run without asking (default: get/list/search/read...)
 
 spotify:                          # Spotify Web API: play any song/artist/playlist, queue, like, shuffle
-  client_id: ""                                              # from developer.spotify.com/dashboard, then run: python -m samantha.spotify_auth
+  client_id: ""                                              # from developer.spotify.com/dashboard, then run: python -m orbit.spotify_auth
 
 search_url: https://duckduckgo.com/?q={q}
 log_dir: logs
 
 ui:
-  engine: python                   # who draws her UI: swift (native, Samantha.app) or python (the old PyObjC UI)
-  live_window: true                # the window at the bottom that shows your words and her reply
+  engine: python                   # who draws its UI: swift (native, Orbit.app) or python (the old PyObjC UI)
+  live_window: true                # the window at the bottom that shows your words and its reply

@@ -1,6 +1,6 @@
-// The live window (bottom centre), as samantha/live_panel.py: your words while you speak, then Samantha's status
-// and her reply as she says it. Floats over everything on every Space and never takes focus, except while you
-// type to her (Cmd+Shift+Space turns the "You" line into a text field).
+// The live window (bottom centre), as orbit/live_panel.py: your words while you speak, then Orbit's status
+// and its reply as it says it. Floats over everything on every Space and never takes focus, except while you
+// type to its (Cmd+Shift+Space turns the "You" line into a text field).
 import AppKit
 import SwiftUI
 
@@ -61,7 +61,7 @@ final class LiveWindow {
         win.isReleasedWhenClosed = false
         win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         win.alphaValue = 0
-        field.setUp(size: YOU_SIZE, lineH: YOU_LINE_H, placeholder: "Type to Samantha…")
+        field.setUp(size: YOU_SIZE, lineH: YOU_LINE_H, placeholder: "Type to Orbit…")
         field.width = TEXT_W
         host = FitHostingView(rootView: AnyView(EmptyView()))
         host.sizingOptions = [.intrinsicContentSize]
@@ -114,7 +114,7 @@ final class LiveWindow {
         if on && !model.typing { startTyping() } else if !on && model.typing { stopTyping("shortcut again") }
     }
 
-    // -- typing to her -------------------------------------------------------------------------------------
+    // -- typing to it -------------------------------------------------------------------------------------
     func startTyping() {
         let front = NSWorkspace.shared.frontmostApplication
         previous = front?.processIdentifier != ProcessInfo.processInfo.processIdentifier ? front : nil
@@ -259,7 +259,7 @@ struct LiveView: View {
                     .padding(.bottom, 10)
             }
             if ["thinking", "responding", "waiting"].contains(model.mode) && !(model.typing && model.finished > 0) {
-                Caps(text: "SAMANTHA", tint: "accent").frame(height: 14).padding(.bottom, 6)
+                Caps(text: "ORBIT", tint: "accent").frame(height: 14).padding(.bottom, 6)
                 herText.font(Brand.font(17)).frame(width: TEXT_W, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
             }
@@ -323,7 +323,7 @@ struct LiveView: View {
             }
         }()
         return HStack(spacing: 0) {
-            LogoBars().frame(width: 26, height: 26)
+            LogoRings().frame(width: 26, height: 26)
             LiveBars(model: model).frame(width: 12 * 7, height: 26).padding(.leading, 12)
             Circle().fill(Brand.c(dot)).frame(width: 7, height: 7).padding(.leading, 14)
             Text(label).font(Brand.font(12)).foregroundStyle(Brand.c("secondary")).lineLimit(1).padding(.leading, 6)

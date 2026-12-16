@@ -1,16 +1,16 @@
 """Worktree cleanup: archives only merged + live + clean work, and it's the one delete that doesn't ask."""
-from samantha import worktree_cleanup as wc
+from orbit import worktree_cleanup as wc
 
 
 def test_gate_lets_only_this_delete_through():
-    from samantha.agent_core import Gate
+    from orbit.agent_core import Gate
 
     asked = []
     g = Gate(confirm=lambda q: asked.append(q) or False)
-    assert g.auto("mcp__samantha__archive_merged_worktree", {"workspace": "w"})
+    assert g.auto("mcp__orbit__archive_merged_worktree", {"workspace": "w"})
     import asyncio
 
-    ok, _ = asyncio.run(g.decide("mcp__samantha__archive_merged_worktree", {"workspace": "w"}))
+    ok, _ = asyncio.run(g.decide("mcp__orbit__archive_merged_worktree", {"workspace": "w"}))
     assert ok and not asked
 
 

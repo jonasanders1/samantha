@@ -1,10 +1,10 @@
-"""Samantha using apps: which UI steps need a yes, password fields, the stop key, key names."""
+"""Orbit using apps: which UI steps need a yes, password fields, the stop key, key names."""
 import time
 
 import pytest
 
-from samantha import uiax
-from samantha.agent_core import Gate
+from orbit import uiax
+from orbit.agent_core import Gate
 
 
 def put(items):
@@ -48,11 +48,11 @@ def test_gate_lets_ordinary_ui_steps_through_and_asks_for_send():
     put([("AXButton", "New Message", ""), ("AXButton", "Send", "")])
     asked = []
     g = Gate(confirm=lambda q: asked.append(str(q)) or False)
-    assert g.auto("mcp__samantha__ui_click", {"id": 1})
-    assert g.auto("mcp__samantha__ui_type", {"text": "hello"})
-    assert not g.auto("mcp__samantha__ui_click", {"id": 2})
-    assert g.scope("mcp__samantha__ui_click", {"id": 2}) is None  # a yes covers one press only
-    assert '"Send"' in g.question("mcp__samantha__ui_click", {"id": 2})
+    assert g.auto("mcp__orbit__ui_click", {"id": 1})
+    assert g.auto("mcp__orbit__ui_type", {"text": "hello"})
+    assert not g.auto("mcp__orbit__ui_click", {"id": 2})
+    assert g.scope("mcp__orbit__ui_click", {"id": 2}) is None  # a yes covers one press only
+    assert '"Send"' in g.question("mcp__orbit__ui_click", {"id": 2})
 
 
 def test_password_fields_are_refused():
@@ -72,7 +72,7 @@ def test_stop_key_only_during_ui_work_and_not_for_her_own_keys():
     assert not uiax.abort()                     # nothing running: Right Command is just "talk"
     uiax._last_action[0] = time.monotonic()
     uiax._last_post[0] = time.monotonic()
-    assert not uiax.abort()                     # her own Esc
+    assert not uiax.abort()                     # its own Esc
     uiax._last_post[0] = 0
     assert uiax.abort()
     with pytest.raises(uiax.Stopped):
@@ -168,10 +168,10 @@ def test_ui_do_stops_at_the_first_failure(monkeypatch):
 
 def test_ui_do_is_free_for_the_gate_and_api_first_still_applies():
     g = Gate(confirm=lambda q: False)
-    assert g.auto("mcp__samantha__ui_do", {"app": "TextEdit", "steps": [{"do": "key", "keys": "cmd+n"}]})
-    from samantha.api_first import better_tool
+    assert g.auto("mcp__orbit__ui_do", {"app": "TextEdit", "steps": [{"do": "key", "keys": "cmd+n"}]})
+    from orbit.api_first import better_tool
 
-    assert better_tool("mcp__samantha__ui_do", {"app": "Microsoft Outlook", "steps": []})
+    assert better_tool("mcp__orbit__ui_do", {"app": "Microsoft Outlook", "steps": []})
 
 
 def test_prime_keeps_a_running_tasks_ids(monkeypatch):
@@ -248,11 +248,11 @@ def test_draw_releases_the_button_when_stopped_mid_stroke(monkeypatch):
 
 
 def test_ui_draw_is_a_hands_tool_and_auto_allowed():
-    from samantha import agent_tools
+    from orbit import agent_tools
 
-    assert "mcp__samantha__ui_draw" in agent_tools.HANDS_TOOLS
+    assert "mcp__orbit__ui_draw" in agent_tools.HANDS_TOOLS
     put([])
-    assert Gate(confirm=lambda q: False).auto("mcp__samantha__ui_draw", {"strokes": []})
+    assert Gate(confirm=lambda q: False).auto("mcp__orbit__ui_draw", {"strokes": []})
 
 
 def test_drawing_does_not_block_the_esc_stop(monkeypatch):

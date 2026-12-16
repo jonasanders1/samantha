@@ -1,12 +1,12 @@
 # Where things belong (Acme, Globex, personal)
 
-Edit freely. Samantha reads this on every request. Corrections go to learned.md; each area's own details are in contexts/<area>/.
+Edit freely. Orbit reads this on every request. Corrections go to learned.md; each area's own details are in contexts/<area>/.
 
 ## Work areas
 - **Globex** (the user's job). Code: Paradev project "Globex". Tickets: **Linear**. Mail: **Gmail**, calendar:
   **Google Calendar**, chat: **Slack** (all Globex only).
 - **Acme** (the user's own company). Code: Paradev project "acme" (GitHub alex/acme). Tickets: **GitHub issues**
-  on alex/acme. Mail: the IMAP account (mcp__samantha__imap_mail_*), calendar: **Outlook**.
+  on alex/acme. Mail: the IMAP account (mcp__orbit__imap_mail_*), calendar: **Outlook**.
 - **Personal**: Instagram, Facebook, shopping, private stuff.
 
 ## Deciding
@@ -18,7 +18,7 @@ Edit freely. Samantha reads this on every request. Corrections go to learned.md;
 ## Accounts (each company's tools are signed in to that company's account)
 - Globex: Linear, Slack, Gmail, Google Calendar (alex@globex.example).
 - Acme: sentry-acme, github-acme (repo alex/acme).
-- Never answer an Acme question with a Globex tool or the other way round; Samantha blocks it.
+- Never answer an Acme question with a Globex tool or the other way round; Orbit blocks it.
 
 ## How tasks get done (API first)
 1. The service's own MCP/connector tool, with that company's account (above).

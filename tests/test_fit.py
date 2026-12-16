@@ -1,7 +1,7 @@
-"""Her on-screen UI (pill, Guide's tags and card, the companion's words) stays inside the window it points into."""
-from samantha import companion as C
-from samantha import fit, guide, pill
-from samantha.guide import parse, place
+"""It on-screen UI (pill, Guide's tags and card, the companion's words) stays inside the window it points into."""
+from orbit import companion as C
+from orbit import fit, guide, pill
+from orbit.guide import parse, place
 
 SCREEN = (0.0, 0.0, 1440.0, 900.0)
 WIN = (100.0, 80.0, 800.0, 500.0)          # right edge 900, bottom 580

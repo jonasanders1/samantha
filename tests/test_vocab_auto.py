@@ -1,7 +1,7 @@
 """Automatic vocabulary: sound-alike names get fixed, ordinary words never do."""
 import pytest
 
-from samantha import vocabulary as V
+from orbit import vocabulary as V
 
 
 @pytest.fixture(autouse=True)

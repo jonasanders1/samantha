@@ -1,4 +1,4 @@
-# The test suite's made-up owner (tests/conftest.py points SAMANTHA_HOME at a temp copy).
+# The test suite's made-up owner (tests/conftest.py points ORBIT_HOME at a temp copy).
 name: Alex
 projects:
   globex:
@@ -12,4 +12,4 @@ projects:
 mail:
   label: Acme
   project: acme
-  keychain_service: samantha-test-mail
+  keychain_service: orbit-test-mail

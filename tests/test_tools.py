@@ -1,8 +1,8 @@
 import pytest
 
-from samantha.tools import TOOLS, ToolCall, dispatch, macos, schemas
-from samantha.tools.apps import normalize_url, resolve_app
-from samantha.tools.macos import ActionError, applescript_str
+from orbit.tools import TOOLS, ToolCall, dispatch, macos, schemas
+from orbit.tools.apps import normalize_url, resolve_app
+from orbit.tools.macos import ActionError, applescript_str
 
 
 @pytest.fixture(autouse=True)
@@ -16,7 +16,7 @@ def dry_run(monkeypatch):
 def fake_apps(monkeypatch):
     apps = {n.lower(): n for n in ["Safari", "Notes", "Spotify", "System Settings", "Visual Studio Code",
                                    "Google Chrome", "Finder", "Calculator"]}
-    import samantha.tools.apps as apps_mod
+    import orbit.tools.apps as apps_mod
 
     monkeypatch.setattr(apps_mod, "installed_apps", lambda: apps)
     return apps
@@ -85,7 +85,7 @@ def test_normalize_url_rejects(bad):
 
 
 def test_search_web_encodes_query():
-    from samantha import config
+    from orbit import config
 
     config.load()
     dispatch(ToolCall("search_web", {"query": "pasta & wine; rm -rf"}))
@@ -164,7 +164,7 @@ def test_run_shortcut():
 
 
 def test_run_shortcut_checks_list(monkeypatch):
-    import samantha.tools.media as media
+    import orbit.tools.media as media
 
     monkeypatch.setattr(macos, "DRY_RUN", False)
     monkeypatch.setattr(media, "list_shortcuts", lambda: ["Focus Mode"])
@@ -182,7 +182,7 @@ def test_set_timer(minutes, text):
 
 
 def test_timer_fires(monkeypatch):
-    import samantha.tools.system as system
+    import orbit.tools.system as system
 
     heard = []
     monkeypatch.setattr(system, "on_timer_done", heard.append)

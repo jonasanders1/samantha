@@ -11,7 +11,7 @@ logs_setup.txt
 wakeword-data/
 # names from Contacts/Slack: personal, stays on this Mac
 agent/vocabulary.auto.yaml
-# The owner's own data lives in ~/Library/Application Support/Samantha (samantha/profile.py), never here
+# The owner's own data lives in ~/Library/Application Support/Orbit (orbit/profile.py), never here
 agent/memory.md
 agent/routing.md
 agent/learned.md

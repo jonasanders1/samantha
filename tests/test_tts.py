@@ -2,7 +2,7 @@ import wave
 
 import numpy as np
 
-from samantha.tts import write_wav
+from orbit.tts import write_wav
 
 
 def test_write_wav_fades_and_limits(tmp_path):
@@ -17,7 +17,7 @@ def test_write_wav_fades_and_limits(tmp_path):
 
 
 def test_split_clauses_keeps_pieces_long_enough():
-    from samantha.tts import split_clauses
+    from orbit.tts import split_clauses
 
     assert split_clauses("Hi Alex, Globex fix is done: all 42 tests pass and the branch is pushed.") == [
         "Hi Alex, Globex fix is done:", "all 42 tests pass and the branch is pushed."]
@@ -25,7 +25,7 @@ def test_split_clauses_keeps_pieces_long_enough():
 
 
 def test_voice_installed_matches_quality():
-    from samantha.tts import voice_installed
+    from orbit.tts import voice_installed
 
     ids = ["com.apple.voice.compact.en-US.Evan", "com.apple.voice.Tara.premium", "com.apple.voice.Tara"]
     assert not voice_installed("Evan (Enhanced)", ids)  # only the compact one is there
@@ -37,7 +37,7 @@ def test_voice_installed_matches_quality():
 
 
 def test_say_args_render_wav_with_voice_and_rate():
-    from samantha.tts import say_args
+    from orbit.tts import say_args
 
     assert say_args("-hi", "Evan (Enhanced)", 190, "/t/a.wav") == [
         "say", "-o", "/t/a.wav", "--data-format=LEI16@24000", "-v", "Evan (Enhanced)", "-r", "190", "--", "-hi"]

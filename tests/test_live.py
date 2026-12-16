@@ -1,4 +1,4 @@
-from samantha.live import LiveFeed, friendly, stable_prefix
+from orbit.live import LiveFeed, friendly, stable_prefix
 
 
 def feed():
@@ -40,7 +40,7 @@ def test_full_turn():
     f.sentence("Done.")
     f.sentence("It's playing.")
     assert f.state.mode == "responding" and f.state.reply == ["Done.", "It's playing."]
-    f.tool("Bash")  # tools after she started talking don't change the window
+    f.tool("Bash")  # tools after it started talking don't change the window
     assert f.state.mode == "responding"
     f.done()
     assert f.state.finished > 0
@@ -92,7 +92,7 @@ def test_friendly_fallback():
 
 
 def test_effort_and_tool_follow_the_turn():
-    from samantha.live import LiveFeed, tool_label
+    from orbit.live import LiveFeed, tool_label
 
     feed = LiveFeed()
     feed.heard("check my mail and calendar")
@@ -100,7 +100,7 @@ def test_effort_and_tool_follow_the_turn():
     feed.tool("mcp__claude_ai_Gmail__search_threads")
     assert feed.state.effort == "normal" and feed.state.tool == "Gmail · search threads"
     feed.tool("mcp__claude_ai_Google_Calendar__list_events")
-    feed.tool("mcp__samantha__ui_click")
+    feed.tool("mcp__orbit__ui_click")
     assert feed.state.effort == "hard" and feed.state.steps == 3 and feed.state.tool == "Mac · ui click"
     feed.sentence("Done.")
     feed.done()
@@ -152,12 +152,12 @@ import pytest  # noqa: E402
 
 
 @pytest.mark.parametrize("tool,text", [
-    ("mcp__samantha__spotify_playlist", "Making the playlist…"),
+    ("mcp__orbit__spotify_playlist", "Making the playlist…"),
     ("mcp__paper__add_slide", "Making it in Paper…"),
     ("mcp__paper__get_deck", "Looking in Paper…"),
     ("mcp__claude_ai_Gmail__search_threads", "Checking your mail…"),
-    ("mcp__samantha__ui_click", "Working on your Mac…"),
-    ("mcp__samantha__start_task", "Starting a background task…"),
+    ("mcp__orbit__ui_click", "Working on your Mac…"),
+    ("mcp__orbit__start_task", "Starting a background task…"),
 ])
 def test_status_is_one_calm_line_without_tool_names(tool, text):
     s = friendly(tool)
@@ -170,7 +170,7 @@ def test_status_is_one_calm_line_without_tool_names(tool, text):
 def test_status_belongs_to_the_current_request():
     feed = LiveFeed()
     feed.heard("make a playlist")
-    feed.tool("mcp__samantha__spotify_playlist")
+    feed.tool("mcp__orbit__spotify_playlist")
     feed.done()
     feed.listening()
     feed.heard("make the Acme deck")

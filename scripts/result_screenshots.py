@@ -5,7 +5,7 @@ from pathlib import Path
 from AppKit import NSApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from samantha.panel import Panel  # noqa: E402
+from orbit.panel import Panel  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / "samples" / "ui"
 NSApplication.sharedApplication()

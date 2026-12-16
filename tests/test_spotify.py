@@ -6,9 +6,9 @@ import json as jsonlib
 
 import pytest
 
-from samantha import spotify, spotify_auth
-from samantha.tools import ToolCall, dispatch, macos
-from samantha.tools.macos import ActionError
+from orbit import spotify, spotify_auth
+from orbit.tools import ToolCall, dispatch, macos
+from orbit.tools.macos import ActionError
 
 
 @pytest.fixture(autouse=True)
@@ -194,7 +194,7 @@ def test_tool_queue_needs_login(monkeypatch):
 
 
 def test_tool_from_claude_does_not_delegate(monkeypatch):
-    from samantha.tools import claude, media
+    from orbit.tools import claude, media
 
     def nope():
         raise spotify.NotConnected(spotify.NOT_CONNECTED)

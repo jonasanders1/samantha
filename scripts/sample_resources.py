@@ -1,4 +1,4 @@
-"""Sample Samantha's CPU and memory once a minute into logs/resources.csv (all her processes together).
+"""Sample Orbit's CPU and memory once a minute into logs/resources.csv (all its processes together).
 
 Used to compare the Python UI with the Swift UI. Run in the background:
     .venv/bin/python scripts/sample_resources.py python &
@@ -14,9 +14,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from samantha import config as config_mod  # noqa: E402
+from orbit import config as config_mod  # noqa: E402
 
-APP = "/Applications/Samantha.app/Contents/MacOS/Samantha"
+APP = "/Applications/Orbit.app/Contents/MacOS/Orbit"
 FIELDS = ["time", "ui", "processes", "cpu_total_pct", "cpu_brain_pct", "cpu_ui_pct", "rss_total_mb", "rss_brain_mb",
           "rss_ui_mb"]
 
@@ -41,7 +41,7 @@ def snapshot() -> dict[int, tuple[int, int, float, str]]:
 
 
 def tree(procs) -> tuple[int | None, int | None, list[int]]:
-    """(app pid, brain pid, all pids) for the running Samantha.app."""
+    """(app pid, brain pid, all pids) for the running Orbit.app."""
     root = next((p for p, v in procs.items() if v[3].endswith(APP)), None)
     if root is None:
         return None, None, []
@@ -51,7 +51,7 @@ def tree(procs) -> tuple[int | None, int | None, list[int]]:
         kids = [p for p, v in procs.items() if v[0] == cur]
         pids += kids
         todo += kids
-    brain = next((p for p in pids if "samantha.menubar" in procs[p][3] or "samantha.core" in procs[p][3]), None)
+    brain = next((p for p in pids if "orbit.menubar" in procs[p][3] or "orbit.core" in procs[p][3]), None)
     return root, brain, pids
 
 

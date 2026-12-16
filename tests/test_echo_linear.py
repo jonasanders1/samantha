@@ -1,9 +1,9 @@
 """The linear echo canceller removes what the Mac plays and leaves your voice alone; ducking; voice chunks."""
 import numpy as np
 
-from samantha.capture import CHUNK, SAMPLE_RATE, EchoCancelledMic, LinearEchoCanceller
-from samantha.duck import Ducker
-from samantha.tts import shape
+from orbit.capture import CHUNK, SAMPLE_RATE, EchoCancelledMic, LinearEchoCanceller
+from orbit.duck import Ducker
+from orbit.tts import shape
 
 
 def _rms(x):

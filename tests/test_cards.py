@@ -1,8 +1,8 @@
 """Result cards: tables become tiles or tidy grids, stage bars parse, dates are short, headlines split off."""
 from datetime import date
 
-from samantha import cards
-from samantha.panel import split_report
+from orbit import cards
+from orbit.panel import split_report
 
 
 def test_blocks_find_tables_stages_and_text():
@@ -38,7 +38,7 @@ def test_headline_splits_from_a_table_or_chart():
 
 
 def test_cards_render_without_errors():
-    from samantha import panel
+    from orbit import panel
 
     p = panel.Panel()
     p.info("Garmin · Sleep", "Slept 8h 17m · score 90, excellent\n\n::stages Deep=1h 32m; Light=4h 41m; REM=1h 49m; "

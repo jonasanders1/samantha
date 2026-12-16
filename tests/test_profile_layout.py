@@ -3,11 +3,11 @@ import subprocess
 
 import yaml
 
-from samantha import profile, routing
+from orbit import profile, routing
 
 
 def old_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("SAMANTHA_HOME", str(tmp_path))
+    monkeypatch.setenv("ORBIT_HOME", str(tmp_path))
     (tmp_path / "agent").mkdir()
     (tmp_path / "agent" / "memory.md").write_text("- Likes tea\n")
     (tmp_path / "agent" / "routing.md").write_text("# r\n## Chrome profiles\n- acme: alex@acme.example\n")
@@ -58,7 +58,7 @@ def test_migration_runs_once_and_keeps_later_edits(tmp_path, monkeypatch):
 
 
 def test_contexts_people_and_notes_reach_the_prompt(tmp_path, monkeypatch):
-    monkeypatch.setenv("SAMANTHA_HOME", str(tmp_path))
+    monkeypatch.setenv("ORBIT_HOME", str(tmp_path))
     profile.ensure()  # a fresh install: templates, including the sample contexts
     assert set(profile.projects()) == {"acme", "globex"}  # personal is a context but not a work area
     assert "personal" in profile.contexts()

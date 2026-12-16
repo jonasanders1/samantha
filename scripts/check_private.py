@@ -6,7 +6,7 @@
     python scripts/check_private.py PATH...    those files or folders
 
 What counts as private comes from the owner's home folder, never from the repo (the list itself is private):
-  - ~/Library/Application Support/Samantha/settings/private-words.txt: one word or phrase per line (names,
+  - ~/Library/Application Support/Orbit/settings/private-words.txt: one word or phrase per line (names,
     companies, phone numbers, account ids...); lines starting with # are comments
   - me/profile.yaml, contexts/, people/ and integrations/mail.yaml there: the owner's name, work areas and their
     aliases, people's names, the mail label
@@ -39,8 +39,8 @@ SKIP_SUFFIX = {".png", ".jpg", ".jpeg", ".gif", ".wav", ".aiff", ".mp3", ".npz",
 
 
 def home() -> Path:
-    env = os.environ.get("SAMANTHA_HOME")
-    return Path(env).expanduser() if env else Path.home() / "Library/Application Support/Samantha"
+    env = os.environ.get("ORBIT_HOME")
+    return Path(env).expanduser() if env else Path.home() / "Library/Application Support/Orbit"
 
 
 def private_terms() -> list[str]:

@@ -1,19 +1,20 @@
-""""Hey Samantha": stage 1 score, stage 2 name check, then a listening turn like a shortcut tap."""
+""""Hey Orbit": stage 1 score, stage 2 name check, then a listening turn like a shortcut tap."""
 import time
 
 import numpy as np
 import pytest
 
-from samantha.trigger import PushToTalkTrigger
-from samantha.wake import VoiceWake, heard_name
+from orbit.trigger import PushToTalkTrigger
+from orbit.wake import VoiceWake, heard_name
 
 
 @pytest.mark.parametrize("text,ok", [
-    ("Hey Samantha.", True), ("hey samanta", True), ("Hey, Sam Antha", True), ("Okay Samantha, open Safari", True),
-    ("Hey Santa", False), ("Samsung", False), ("hey Siri", False), ("semantic search", False), ("", False),
+    ("Hey Orbit.", True), ("hey orbits", True), ("Hey, or bit", True), ("Okay Orbit, open Safari", True),
+    ("Heyorbit", True), ("Hey Robert", False), ("habit", False), ("hey Siri", False), ("a little bit", False),
+    ("orbital mechanics", False), ("Hey Herbert", False), ("", False),
 ])
 def test_heard_name(text, ok):
-    assert heard_name(text, ["samantha", "samanta"]) is ok
+    assert heard_name(text, ["orbit", "orbits", "orbitz"]) is ok
 
 
 class FakeListener:
@@ -53,10 +54,10 @@ class FakeStream:
         pass
 
 
-def make(verify=lambda a: "Hey Samantha.", busy=lambda: False):
+def make(verify=lambda a: "Hey Orbit.", busy=lambda: False):
     trig = PushToTalkTrigger(listener_factory=lambda **kw: FakeListener())
     streams = []
-    vw = VoiceWake(trig, ["samantha"], verify=verify, busy=busy, model_factory=FakeModel,
+    vw = VoiceWake(trig, ["orbit"], verify=verify, busy=busy, model_factory=FakeModel,
                    stream_factory=lambda cb: streams.append(FakeStream(cb)) or streams[-1], log=lambda m: None)
     return trig, vw, streams
 
@@ -108,12 +109,12 @@ def test_a_tap_ends_a_voice_turn():
     trig, vw, _ = make()
     trig.fire_voice()
     assert trig.state == "voice"
-    trig.fire()  # tap / Talk now while she listens
+    trig.fire()  # tap / Talk now while it listens
     assert trig.state == "stopped"
 
 
 def test_the_shipped_model_is_quiet_on_silence_and_noise():
-    from samantha.wake import MODEL, WakeModel
+    from orbit.wake import MODEL, WakeModel
 
     m = WakeModel(MODEL)
     rng = np.random.default_rng(0)
@@ -126,7 +127,7 @@ def test_escape_stops_at_once_and_holding_it_stops_everything():
 
     from pynput import keyboard
 
-    from samantha.trigger import PushToTalkTrigger
+    from orbit.trigger import PushToTalkTrigger
 
     class FakeListener:
         def __init__(self, **kw):

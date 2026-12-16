@@ -1,4 +1,4 @@
-"""Render Samantha's windows with test data to samples/ui/*.png (nothing is shown, sent or run)."""
+"""Render Orbit's windows with test data to samples/ui/*.png (nothing is shown, sent or run)."""
 import sys
 from pathlib import Path
 
@@ -6,8 +6,8 @@ from AppKit import (NSApplication, NSBezierPath, NSBitmapImageRep, NSGraphicsCon
                     NSMakeSize, NSPNGFileType)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from samantha import brand  # noqa: E402
-from samantha.panel import Panel  # noqa: E402
+from orbit import brand  # noqa: E402
+from orbit.panel import Panel  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / "samples" / "ui"
 OUT.mkdir(parents=True, exist_ok=True)

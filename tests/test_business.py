@@ -1,15 +1,15 @@
 """Fiken and Bring: a company's own key, read-only, blocked in other companies' work; Ruter via Entur."""
 from datetime import timedelta as business_td
 
-from samantha import business, routing
+from orbit import business, routing
 
 
 def test_tools_belong_to_their_company(monkeypatch):
-    monkeypatch.setattr(routing, "owners", lambda: {"samantha_fiken": "acme", "samantha_bring": "acme"})
+    monkeypatch.setattr(routing, "owners", lambda: {"orbit_fiken": "acme", "orbit_bring": "acme"})
     monkeypatch.setattr(routing.profile, "projects", lambda: {"acme": {}, "globex": {}})
-    assert routing.owner_of("mcp__samantha__fiken") == "acme"
-    assert routing.cross_project("globex", "mcp__samantha__bring").startswith("Blocked")
-    assert routing.cross_project("acme", "mcp__samantha__fiken") == ""
+    assert routing.owner_of("mcp__orbit__fiken") == "acme"
+    assert routing.cross_project("globex", "mcp__orbit__bring").startswith("Blocked")
+    assert routing.cross_project("acme", "mcp__orbit__fiken") == ""
 
 
 def test_no_key_gives_setup_steps(monkeypatch):

@@ -19,10 +19,10 @@ never in the repo's main checkout and never by you.
    ask before creating one.
    A ticket mentioned ("fix SKR-123", "issue 42") is read from that project's tracker first; link the branch/PR
    to it. Never put one work area's tickets in another one's tracker.
-2. Pick a short branch name: `samantha/<what>` in kebab-case, e.g. `samantha/fix-flaky-tests`.
+2. Pick a short branch name: `orbit/<what>` in kebab-case, e.g. `orbit/fix-flaky-tests`.
 3. Hand it to a Claude agent in a new Paradev workspace, so the user can watch it there. ALWAYS with an agent and
    a prompt: a workspace without one only shows its setup terminal, and nobody does the work.
-   `paradev ws create --host <host id> --project <id> --name "<Task name>" --branch samantha/<what> --agent claude --prompt "<full instructions>" --json`
+   `paradev ws create --host <host id> --project <id> --name "<Task name>" --branch orbit/<what> --agent claude --prompt "<full instructions>" --json`
    If `paradev` isn't found, use the MCP tool mcp__plugin_paradev_paradev__workspaces_create with hostId,
    projectId, name, branch, baseBranch (the repo's default branch) and
    `agents: [{"agent": "claude", "prompt": "<full instructions>"}]` (never without `agents`).
@@ -44,7 +44,7 @@ user's rules say that repo ships straight to main.
 
 ## Cleaning up when it's live
 When a task's pull request is merged and the change is live, archive its worktree with
-mcp__samantha__archive_merged_worktree (workspace id, host). It needs no yes: it checks itself that the PR is
+mcp__orbit__archive_merged_worktree (workspace id, host). It needs no yes: it checks itself that the PR is
 merged, nothing is uncommitted or unmerged, and the build/deploy is live, and keeps the worktree (saying why)
 otherwise. Check on finished tasks' workspaces when you look at the user's workers, and clean up the ones that
 qualify. Report what was archived and what was kept.

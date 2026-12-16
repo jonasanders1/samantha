@@ -1,7 +1,7 @@
 """A retry of a terminal command the user just said yes to isn't asked again; sends and deletes always are."""
 import asyncio
 
-from samantha.agent_core import Gate
+from orbit.agent_core import Gate
 
 FIRST = '''osascript <<'EOF'
 tell application "TextEdit"

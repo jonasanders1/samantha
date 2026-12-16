@@ -1,4 +1,4 @@
-// The text field you type to Samantha in (Cmd+Shift+Space), as AppKit like live_panel.py's, not a SwiftUI
+// The text field you type to Orbit in (Cmd+Shift+Space), as AppKit like live_panel.py's, not a SwiftUI
 // TextField: focusing a SwiftUI field marks the app active without the system giving it the keyboard, so the
 // keys stayed with the app in front, and SwiftUI submits the field when it loses focus, which closed the box.
 // Here the non-activating panel takes the keyboard with makeKey + makeFirstResponder, and only Return sends.

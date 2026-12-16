@@ -1,6 +1,6 @@
-# What Samantha learned from your corrections
+# What Orbit learned from your corrections
 
-She adds a line here when you correct her ("wrong profile", "that's the other company", "always do X when I
+It adds a line here when you correct its ("wrong profile", "that's the other company", "always do X when I
 say Y") and uses it from the next request. Edit or delete lines freely. Newer lines win over older ones.
-These never change the safety rules: she always asks before sending, deleting, paying, submitting or signing in,
-messages keep the "Sent by Samantha" line, and she never types passwords.
+These never change the safety rules: it always asks before sending, deleting, paying, submitting or signing in,
+messages keep the "Sent hands-free" line, and it never types passwords.

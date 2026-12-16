@@ -2,8 +2,8 @@
 
 import pytest
 
-from samantha.llm import Brain, SentenceStream, clean_for_speech, looks_multi_action, parse_text_tool_calls
-from samantha.tools import ToolCall, macos
+from orbit.llm import Brain, SentenceStream, clean_for_speech, looks_multi_action, parse_text_tool_calls
+from orbit.tools import ToolCall, macos
 
 CFG = {"model": "nemotron-3-nano:4b", "temperature": 0.6, "think": False, "keep_alive": -1,
        "max_tool_rounds": 3, "history_turns": 2, "direct_tool_replies": True}
@@ -85,7 +85,7 @@ def test_text_tool_call_fallback_is_not_spoken():
 
 
 def test_confirmation_denied(monkeypatch):
-    import samantha.tools.apps as apps
+    import orbit.tools.apps as apps
 
     monkeypatch.setattr(apps, "installed_apps", lambda: {"spotify": "Spotify"})
     client = FakeClient([chunk(tool_calls=[("quit_app", {"name": "spotify"})])])
@@ -97,7 +97,7 @@ def test_confirmation_denied(monkeypatch):
 
 
 def test_confirmation_accepted(monkeypatch):
-    import samantha.tools.apps as apps
+    import orbit.tools.apps as apps
 
     monkeypatch.setattr(apps, "installed_apps", lambda: {"spotify": "Spotify"})
     client = FakeClient([chunk(tool_calls=[("quit_app", {"name": "spotify"})])])

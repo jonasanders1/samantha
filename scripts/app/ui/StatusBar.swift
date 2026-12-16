@@ -1,6 +1,6 @@
 // The menu bar icon and menu. The icon animates here (bars with your voice while listening, a ripple while
-// thinking, a peach dot when she needs your OK); the menu's items come from the brain (rumps menu in
-// samantha/menubar.py, sent as a tree by samantha/swift_ui.py) and clicks go back by their path.
+// thinking, a peach dot when it needs your OK); the menu's items come from the brain (rumps menu in
+// orbit/menubar.py, sent as a tree by orbit/swift_ui.py) and clicks go back by their path.
 import AppKit
 import SwiftUI
 
@@ -120,7 +120,7 @@ final class StatusBar: NSObject, NSMenuDelegate {
     }
 }
 
-// -- "Mic sensitivity": a 5-step slider and a live level meter (samantha/mic_menu.py) ------------------------
+// -- "Mic sensitivity": a 5-step slider and a live level meter (orbit/mic_menu.py) ------------------------
 final class MicModel: ObservableObject {
     @Published var step: Double = 3
     @Published var auto = false

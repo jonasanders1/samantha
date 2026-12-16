@@ -4,9 +4,9 @@ from email.message import EmailMessage
 
 import pytest
 
-from samantha import imap_mail as cm
-from samantha.agent_core import Gate
-from samantha.routing import cross_project, owner_of
+from orbit import imap_mail as cm
+from orbit.agent_core import Gate
+from orbit.routing import cross_project, owner_of
 
 
 def mail(frm, to, subject, body, mid):
@@ -95,7 +95,7 @@ def test_draft_lands_in_drafts_with_the_tag_and_nothing_is_sent(box):
     out = cm.save_draft(["per@larsen.example"], "ID til banken", "Hei Per,\n\nKan du sende meg ID-en?\n\nHilsen Alex",
                         reply_to="<a@x>")
     assert len(box["INBOX.Drafts"]) == 1 and not FakeSMTP.sent
-    assert "Sent by Samantha" in out and "Draft id: <" in out
+    assert "Sent hands-free" in out and "Draft id: <" in out
     did = out.split("\n")[0].split(": ", 1)[1]
     cm.save_draft(["per@larsen.example"], "ID til banken", "Hei Per, ny tekst", draft_id=did)
     assert len(box["INBOX.Drafts"]) == 1  # replaced, not duplicated
@@ -113,7 +113,7 @@ def test_send_only_the_approved_draft(box):
 def test_send_question_is_one_plain_sentence_with_the_draft_on_screen(box):
     did = cm.save_draft(["Per Larsen <per@larsen.example>"], "ID til banken", "Kan du sende meg ID-en?").split("\n")[0][10:]
     gate = Gate(confirm=lambda q: False, who="Task Email to Per")
-    q = gate.question("mcp__samantha__imap_mail_send", {"draft_id": did, "to": "per@larsen.example"})
+    q = gate.question("mcp__orbit__imap_mail_send", {"draft_id": did, "to": "per@larsen.example"})
     assert q == 'Task Email to Per: The email to Per Larsen, "ID til banken", is ready. Send it?'
     assert "Kan du sende meg ID-en?" in q.details
 
@@ -121,14 +121,14 @@ def test_send_question_is_one_plain_sentence_with_the_draft_on_screen(box):
 def test_reading_and_drafting_need_no_yes_sending_does():
     gate = Gate(confirm=lambda q: False, worker=True)
     run = lambda name: asyncio.run(gate.decide(name, {"to": ["x"], "subject": "s", "body": "b"}))[0]  # noqa: E731
-    assert run("mcp__samantha__imap_mail_recent") and run("mcp__samantha__imap_mail_draft")
-    assert not run("mcp__samantha__imap_mail_send")
+    assert run("mcp__orbit__imap_mail_recent") and run("mcp__orbit__imap_mail_draft")
+    assert not run("mcp__orbit__imap_mail_send")
 
 
 def test_imap_mail_belongs_to_its_work_area_only():
-    assert owner_of("mcp__samantha__imap_mail_draft") == "acme"
-    assert cross_project("globex", "mcp__samantha__imap_mail_send")
-    assert not cross_project("acme", "mcp__samantha__imap_mail_send")
+    assert owner_of("mcp__orbit__imap_mail_draft") == "acme"
+    assert cross_project("globex", "mcp__orbit__imap_mail_send")
+    assert not cross_project("acme", "mcp__orbit__imap_mail_send")
 
 
 def test_keychain_roundtrip_never_puts_the_secret_on_the_command_line():
