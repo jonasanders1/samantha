@@ -60,3 +60,13 @@ def live_event(state) -> str:
     if mode == "responding":
         return "live:sentence"
     return f"live:{mode}"
+
+
+def record_wall(event: str, asked: float, started: float, ended: float, ui: str = "swift") -> None:
+    """Same row from wall-clock times (time.time() here, Date() in Swift: the same clock)."""
+    row = [time.strftime("%Y-%m-%dT%H:%M:%S"), ui, event, round((started - asked) * 1000, 2),
+           round((ended - started) * 1000, 2), round((ended - asked) * 1000, 2)]
+    with _lock:
+        _rows.append(row)
+    if time.monotonic() - _last_flush[0] > 5:
+        flush()

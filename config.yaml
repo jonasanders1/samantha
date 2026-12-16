@@ -130,4 +130,5 @@ search_url: https://duckduckgo.com/?q={q}
 log_dir: logs
 
 ui:
+  engine: python                   # who draws her UI: swift (native, Samantha.app) or python (the old PyObjC UI)
   live_window: true                # the window at the bottom that shows your words and her reply

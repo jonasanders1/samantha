@@ -122,6 +122,14 @@ class SamanthaApp(rumps.App):
         self.task_manager = None
         self._ui: queue.Queue = queue.Queue()
         self.cfg = config_mod.load()
+        # Who draws: the native Swift UI (Samantha.app itself, samantha/swift_ui.py) or this process (PyObjC).
+        from . import ui_bridge
+
+        self.swift = ui_bridge.available() and ui_bridge.start(
+            str((self.cfg.get("ui") or {}).get("engine", "python")).lower())
+        uitiming.IMPL[0] = "swift" if self.swift else "python"
+        if ui_bridge.available():
+            print(f"[ui] drawn by {'Swift' if self.swift else 'Python'}", flush=True)
         if self.cfg["trigger"]["mode"] == "enter":  # no terminal in a menu bar app
             self.cfg["trigger"]["mode"] = "always"
         quiet_startup(self.cfg)
@@ -158,8 +166,12 @@ class SamanthaApp(rumps.App):
         from .live import LiveFeed
 
         show_live = bool((self.cfg.get("ui") or {}).get("live_window", True))
-        self.live = LiveFeed(on_change=lambda st: self.ui(lambda: self._live_panel().show(st), uitiming.live_event(st)),
-                            enabled=show_live)
+        if self.swift:
+            self.live = LiveFeed(on_change=lambda st: self._live_panel().show(st, uitiming.live_event(st)),
+                                 enabled=show_live)
+        else:
+            self.live = LiveFeed(on_change=lambda st: self.ui(lambda: self._live_panel().show(st),
+                                                              uitiming.live_event(st)), enabled=show_live)
         self.live_item = rumps.MenuItem("Show live window", callback=self.toggle_live)
         self.live_item.state = show_live
         from . import soul
@@ -230,6 +242,27 @@ class SamanthaApp(rumps.App):
         rumps.Timer(self._refresh_tasks, 2).start()
         rumps.Timer(self._drain_ui, 0.1).start()
         rumps.Timer(self._draw_icon, 0.12).start()
+        if self.swift:
+            self._start_swift()
+
+    # -- the Swift UI (samantha/swift_ui.py) ------------------------------------------------------------------
+    def _start_swift(self) -> None:
+        from PyObjCTools import AppHelper
+
+        from . import swift_ui, ui_bridge
+
+        self.mic_item._swift_view = "mic"
+        self._menu_open = False
+        self._live_panel()
+        self._panel()
+        self.menu_sync = swift_ui.MenuSync(self)
+        rumps.Timer(lambda _: self.menu_sync.check(), 0.25).start()
+        ui_bridge.on("drawn", lambda m: uitiming.record_wall(m.get("event", ""), m["at"], m["start"], m["done"]))
+        ui_bridge.on("menu_open", lambda m: (setattr(self, "_menu_open", bool(m.get("on"))),
+                                             AppHelper.callAfter(self._meter, bool(m.get("on")))))
+        ui_bridge.on("mic_step", lambda m: AppHelper.callAfter(self.set_sensitivity, int(m.get("v", 3))))
+        self._level_pump = swift_ui.LevelPump(lambda: self.state == "listening" or self._menu_open,
+                                              mic=lambda: self._menu_open)
 
     def ui(self, fn, event: str = "") -> None:
         """AppKit may only be touched on the main thread (doing it elsewhere crashed Samantha): queue it.
@@ -270,6 +303,12 @@ class SamanthaApp(rumps.App):
         thinking, a peach dot when Samantha needs your OK. Only redrawn when something changes."""
         item = getattr(getattr(self, "_nsapp", None), "nsstatusitem", None)
         if item is None:
+            return
+        if self.swift:
+            if item.isVisible():
+                item.setVisible_(False)  # Samantha.app shows the icon
+            if self.state == "thinking":
+                self._tool_title(getattr(getattr(self, "live", None), "state", None))
             return
         from . import brand, stt
 
@@ -391,7 +430,10 @@ class SamanthaApp(rumps.App):
     def _ready(self, trigger):
         self.trigger = trigger
         if hasattr(trigger, "on_type"):
-            trigger.on_type = lambda: self.ui(lambda: self.open_type_box(None), "type_box")
+            if self.swift:  # Swift draws: no main-thread queue in between
+                trigger.on_type = lambda: self.open_type_box(None)
+            else:
+                trigger.on_type = lambda: self.ui(lambda: self.open_type_box(None), "type_box")
 
     def open_type_box(self, _):
         """Menu or Cmd+Shift+Space: type to her in the live window (numbers, names she didn't catch, a yes/no).
@@ -409,17 +451,30 @@ class SamanthaApp(rumps.App):
 
     def _panel(self):
         if getattr(self, "panel", None) is None:
-            from .panel import Panel
+            if self.swift:
+                from .swift_ui import SwiftPanel as Panel
+            else:
+                from .panel import Panel
 
             self.panel = Panel()
         return self.panel
 
     def _live_panel(self):
         if getattr(self, "live_panel", None) is None:
-            from .live_panel import LivePanel
+            if self.swift:
+                from .swift_ui import SwiftLivePanel as LivePanel
+            else:
+                from .live_panel import LivePanel
 
             self.live_panel = LivePanel(on_open=lambda text: self._panel().info("Samantha", text) if text else None)
         return self.live_panel
+
+    def _now_or_queued(self, fn, event: str = "") -> None:
+        """The Swift UI takes updates from any thread right away; the Python UI needs the main-thread queue."""
+        if self.swift:
+            fn()
+        else:
+            self.ui(fn, event)
 
     def set_personality(self, m: str, save: bool = True) -> None:
         """Menu (or voice, via on_mode): Playful / Balanced / Serious. Saved as agent.personality."""
@@ -561,7 +616,7 @@ class SamanthaApp(rumps.App):
         if q is None:
             self._asking = ""
             pill.hide()  # answered any way (voice, card, pill, Esc): the pill at the control goes too
-            self.ui(lambda: self._panel().hide())
+            self._now_or_queued(lambda: self._panel().hide())
             return
         self._asking = q.text
         from .conversation import Conversation
@@ -573,12 +628,18 @@ class SamanthaApp(rumps.App):
         sentences = [x for x in re.split(r"(?<=[.!?])\s+", q.explain or "") if x and not re.search(
             r"Say yes or no|in the (Samantha|Samantha) window|details are", x)]
         sentence = " ".join(sentences[:2]) if (q.explain or "") != q.text else ""
-        self.ui(lambda: self._panel().ask(q.text, q.details, answer, sentence=sentence), "card:ask")
+        if self.swift:
+            self._panel().ask(q.text, q.details, answer, sentence=sentence, event="card:ask")
+        else:
+            self.ui(lambda: self._panel().ask(q.text, q.details, answer, sentence=sentence), "card:ask")
         if getattr(q, "target", None):  # a UI step: also a small "Press Send  Cancel  Yes" right at the control
             pill.show(q.target, q.action or "Press this", answer)
 
     def _on_details(self, title: str, text: str):
-        self.ui(lambda: self._panel().info(title, text), "card:info")
+        if self.swift:
+            self._panel().info(title, text, event="card:info")
+        else:
+            self.ui(lambda: self._panel().info(title, text), "card:info")
 
     def _tool_title(self, live) -> None:
         """The menu's first line names what she's doing: 'Samantha · Checking your mail'."""
@@ -597,6 +658,10 @@ class SamanthaApp(rumps.App):
         if (cs := companion.menu_state(state)) is not None:
             companion.set_state(cs)
         label = LABELS.get(state, state)
+        if self.swift:
+            from . import ui_bridge
+
+            ui_bridge.send({"t": "state", "state": state, "event": f"state:{state}"})
         self.ui(lambda: setattr(self.state_item, "title", label))
 
     def talk(self, _):

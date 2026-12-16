@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build ~/Applications/Samantha.app: a menu bar app with no Terminal and no Dock icon.
-# It runs `python -m samantha.menubar` from this folder. Rebuilding changes the app's
+# It runs `python -m samantha.menubar` from this folder and draws her UI (SwiftUI, scripts/app/ui). Rebuilding changes the app's
 # signature, so macOS may ask for its permissions again: only rebuild when needed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,7 +9,11 @@ APP="$HOME/Applications/Samantha.app"
 [[ -x .venv/bin/python ]] || { echo "Run scripts/setup.sh first."; exit 1; }
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" logs
-clang -O2 -Wall -DSAMANTHA_ROOT="\"$ROOT\"" -o "$APP/Contents/MacOS/Samantha" scripts/app/launcher.c
+# The app itself: starts the brain (python -m samantha.menubar) and draws her UI natively (scripts/app/ui, SwiftUI).
+# Which UI draws is config.yaml's ui.engine: "swift", or "python" (the old PyObjC UI; then this app only launches).
+ROOT_SWIFT="$(mktemp -d)/Root.swift"
+printf 'enum SamanthaRoot { static let path = "%s" }\n' "$ROOT" > "$ROOT_SWIFT"
+swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14" -o "$APP/Contents/MacOS/Samantha" scripts/app/ui/*.swift "$ROOT_SWIFT"
 # Echo cancelling: mic + a tap of the Mac's own audio (samantha/capture.py). Inside the app so the
 # permissions belong to Samantha.
 swiftc -O -o "$APP/Contents/MacOS/samantha-capture" scripts/app/samantha_capture.swift
