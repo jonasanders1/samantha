@@ -48,6 +48,7 @@ final class LiveWindow {
     var previous: NSRunningApplication?
     let field = TypeTextField()
     var timer: Timer?
+    var box = TypeBox()
 
     init(bridge: Bridge) {
         self.bridge = bridge
@@ -95,6 +96,8 @@ final class LiveWindow {
             fade(false)  // fade out what is on screen; the next turn's content comes with its own show()
             return
         }
+        box.newContent()  // a type box you already sent or closed gives way to this (it held your typed words)
+        syncBox()
         model.mode = mode
         model.you = m.str("you")
         model.stable = Int(m.num("stable"))
@@ -123,7 +126,8 @@ final class LiveWindow {
         let front = NSWorkspace.shared.frontmostApplication
         previous = front?.processIdentifier != ProcessInfo.processInfo.processIdentifier ? front : nil
         model.draft = ""
-        model.typing = true
+        box.start()
+        syncBox()
         win.typing = true
         model.history = [Double](repeating: 0, count: 12)
         layout()
@@ -163,18 +167,24 @@ final class LiveWindow {
         if let p = previous { p.activate() }
         previous = nil
         bridge.send(["t": "typing", "on": false, "why": why])
-        let reset = { [weak self] in
-            guard let self else { return }
-            self.model.typing = false
-            self.model.draft = ""
-            self.field.stringValue = ""
-        }
-        if model.mode == "hidden" || model.finished > 0 {
-            // keep the typing box on screen while it fades, so the older turn doesn't flash up for a moment
-            fade(false) { [weak self] in if self?.visible == false { reset() } }
+        let fading = model.mode == "hidden" || model.finished > 0
+        box.stop(fading: fading)
+        if fading {
+            // keep the typing box on screen while it fades, so the older turn doesn't flash up for a moment;
+            // the next turn's show() takes it away even if it comes before the fade ends (TypeBox)
+            fade(false) { [weak self] in self?.box.fadeEnded(); self?.syncBox() }
         } else {
-            reset()
+            syncBox()
             layout()
+        }
+    }
+
+    /// Draw the type box only while TypeBox says so; a closed one leaves no draft behind.
+    private func syncBox() {
+        if model.typing != box.shown { model.typing = box.shown }
+        if !box.shown && (!model.draft.isEmpty || !field.stringValue.isEmpty) {
+            model.draft = ""
+            field.stringValue = ""
         }
     }
 
