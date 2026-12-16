@@ -199,11 +199,11 @@ def text_width(text: str, size: float = 13.0) -> float:
     return max(1, len(text)) * size * 0.62  # a little wide: better a gap than text off the screen
 
 
-def _clamp_rect(x, y, w, h, screen) -> tuple:
-    sx, sy, sw, sh = screen
-    x = min(max(x, sx + MARGIN), sx + sw - w - MARGIN)
-    y = min(max(y, sy + MARGIN), sy + sh - h - MARGIN)
-    return x, y, w, h
+def _clamp_rect(x, y, w, h, screen, window=None) -> tuple:
+    """Inside the window the shape points into (when known) and on its screen."""
+    from . import fit
+
+    return fit.clamp(x, y, w, h, screen, window, MARGIN)
 
 
 def screen_for(point, screens) -> tuple:
@@ -233,12 +233,15 @@ def edge_point(rect, toward) -> tuple:
     return cx + dx * t, cy + dy * t
 
 
-def arrow_to(rect, screen, reach: float = REACH) -> tuple[tuple, tuple]:
-    """(start, tip) of an arrow pointing at rect from the side toward the screen's middle (so it stays on screen)."""
+def arrow_to(rect, screen, reach: float = REACH, window=None) -> tuple[tuple, tuple]:
+    """(start, tip) of an arrow pointing at rect from the side toward the middle of its window (else its screen), so
+    it stays inside them."""
+    from . import fit
+
     x, y, w, h = rect
     cx, cy = x + w / 2, y + h / 2
-    sx, sy, sw, sh = screen
-    mx, my = sx + sw / 2, sy + sh / 2
+    al, at, ar, ab = fit.area(screen, window, MARGIN)
+    mx, my = (al + ar) / 2, (at + ab) / 2
     dx, dy = mx - cx, my - cy
     d = math.hypot(dx, dy)
     if d < 1:
@@ -254,31 +257,39 @@ def arrow_to(rect, screen, reach: float = REACH) -> tuple[tuple, tuple]:
     far = (cx + ux * 1e4, cy + uy * 1e4)
     tip = edge_point(pad(rect, 4), far) if w or h else (cx, cy)
     start = (tip[0] + ux * reach, tip[1] + uy * reach)
-    start = (min(max(start[0], sx + MARGIN), sx + sw - MARGIN), min(max(start[1], sy + MARGIN), sy + sh - MARGIN))
+    start = (min(max(start[0], al), ar), min(max(start[1], at), ab))
     return start, tip
 
 
-def label_beside(anchor, text: str, screen, size: float = 13.0) -> tuple:
-    """A tag's rect next to anchor (x, y, w, h): to the right, else left, else below; on screen."""
+def label_beside(anchor, text: str, screen, size: float = 13.0, window=None) -> tuple:
+    """A tag's rect next to anchor (x, y, w, h): to the right, else left, else below, else above; inside the window
+    (when known) and on screen."""
+    from . import fit
+
     w, h = text_width(text, size) + 36, LABEL_H
     x, y, aw, ah = anchor
-    sx, sy, sw, sh = screen
+    left, top, right, bottom = fit.area(screen, window, MARGIN)
     cy = y + ah / 2 - h / 2
-    if x + aw + 10 + w <= sx + sw - MARGIN:
-        return _clamp_rect(x + aw + 10, cy, w, h, screen)
-    if x - 10 - w >= sx + MARGIN:
-        return _clamp_rect(x - 10 - w, cy, w, h, screen)
-    return _clamp_rect(x + aw / 2 - w / 2, y + ah + 10, w, h, screen)
+    if x + aw + 10 + w <= right:
+        return _clamp_rect(x + aw + 10, cy, w, h, screen, window)
+    if x - 10 - w >= left:
+        return _clamp_rect(x - 10 - w, cy, w, h, screen, window)
+    if y + ah + 10 + h > bottom and y - 10 - h >= top:
+        return _clamp_rect(x + aw / 2 - w / 2, y - 10 - h, w, h, screen, window)
+    return _clamp_rect(x + aw / 2 - w / 2, y + ah + 10, w, h, screen, window)
 
 
-def label_at_point(point, text: str, screen, size: float = 13.0) -> tuple:
-    """A tag's rect centred on point (an arrow's tail), on screen."""
+def label_at_point(point, text: str, screen, size: float = 13.0, window=None) -> tuple:
+    """A tag's rect centred on point (an arrow's tail), inside the window (when known) and on screen."""
     w, h = text_width(text, size) + 36, LABEL_H
-    return _clamp_rect(point[0] - w / 2, point[1] - h / 2, w, h, screen)
+    return _clamp_rect(point[0] - w / 2, point[1] - h / 2, w, h, screen, window)
 
 
-def card_rect(text: str, anchor, screen) -> tuple:
-    """The answer card: below or above its anchor when there is one, else the screen's lower right."""
+def card_rect(text: str, anchor, screen, window=None) -> tuple:
+    """The answer card: below its anchor, or above it when there's no room below, inside the anchor's window (when
+    known) and on screen; with no anchor, the screen's lower right."""
+    from . import fit
+
     lines = sum(max(1, math.ceil(text_width(ln, 13) / (CARD_W - 32))) for ln in text.split("\n"))
     h = 28 + lines * 19
     w = CARD_W
@@ -287,13 +298,18 @@ def card_rect(text: str, anchor, screen) -> tuple:
         return _clamp_rect(sx + sw - w - 24, sy + sh - h - 48, w, h, screen)
     x, y, aw, ah = anchor
     left = x + aw / 2 - w / 2
-    if y + ah + 14 + h <= sy + sh - MARGIN:
-        return _clamp_rect(left, y + ah + 14, w, h, screen)
-    return _clamp_rect(left, y - 14 - h, w, h, screen)
+    _, top, _, bottom = fit.area(screen, window, MARGIN)
+    if y + ah + 14 + h <= bottom:
+        return _clamp_rect(left, y + ah + 14, w, h, screen, window)
+    if y - 14 - h >= top:
+        return _clamp_rect(left, y - 14 - h, w, h, screen, window)
+    below = y + ah + 14 + h <= screen[1] + screen[3] - MARGIN  # no room in the window either way: on the screen
+    return _clamp_rect(left, y + ah + 14 if below else y - 14 - h, w, h, screen, None)
 
 
-def place(shape: Shape, element_rect, screens) -> Placed:
-    """Where to draw a shape. element_rect: the frame of shape.element (or its control), read just now."""
+def place(shape: Shape, element_rect, screens, window=None) -> Placed:
+    """Where to draw a shape. element_rect: the frame of shape.element (or its control), read just now; window: the
+    frame of the window it's in (tags and cards stay inside it)."""
     color = COLORS.get(shape.color, shape.color)
     base = dict(text=shape.text, keep=shape.keep, color=color)
     target = element_rect
@@ -311,7 +327,8 @@ def place(shape: Shape, element_rect, screens) -> Placed:
         scr = screen_for((x2, y2), screens)
         p = Placed("arrow", start=(x1, y1), tip=(x2, y2), **base)
         if shape.text:
-            p.label = Placed("label", rect=label_at_point((x1, y1), shape.text, scr), text=shape.text, color=color)
+            p.label = Placed("label", rect=label_at_point((x1, y1), shape.text, scr, window=window),
+                             text=shape.text, color=color)
             p.text = ""
         return p
     if target is None:
@@ -329,10 +346,11 @@ def place(shape: Shape, element_rect, screens) -> Placed:
         p = Placed("circle", center=(cx, cy), radius=max(r, 12.0), **base)
         anchor = (cx - p.radius, cy - p.radius, 2 * p.radius, 2 * p.radius)
     elif kind == "arrow":
-        start, tip = arrow_to(target, scr)
+        start, tip = arrow_to(target, scr, window=window)
         p = Placed("arrow", start=start, tip=tip, **base)
         if shape.text:
-            p.label = Placed("label", rect=label_at_point(start, shape.text, scr), text=shape.text, color=color)
+            p.label = Placed("label", rect=label_at_point(start, shape.text, scr, window=window), text=shape.text,
+                             color=color)
         p.text = ""
         return p
     elif kind == "step":
@@ -342,16 +360,17 @@ def place(shape: Shape, element_rect, screens) -> Placed:
         # its tag beside the whole control, so the control's own words stay readable
         anchor = pad(target) if on_control else (at[0] - STEP_R, at[1] - STEP_R, 2 * STEP_R, 2 * STEP_R)
     elif kind == "label":
-        rect = label_beside(pad(target), shape.text, scr) if target[2] or target[3] else \
-            label_at_point((cx, cy), shape.text, scr)
+        rect = label_beside(pad(target), shape.text, scr, window=window) if target[2] or target[3] else \
+            label_at_point((cx, cy), shape.text, scr, window=window)
         return Placed("label", rect=rect, **base)
     elif kind == "card":
         return Placed("card", rect=card_rect(shape.text, target if target[2] or target[3] else
-                                            (cx, cy, 0, 0), scr), **base)
+                                            (cx, cy, 0, 0), scr, window), **base)
     else:
         raise Bad(f"can't place {shape.kind}")
     if shape.text:
-        p.label = Placed("label", rect=label_beside(anchor, shape.text, scr), text=shape.text, color=color)
+        p.label = Placed("label", rect=label_beside(anchor, shape.text, scr, window=window), text=shape.text,
+                         color=color)
         p.text = ""
     return p
 
@@ -419,7 +438,13 @@ def draw(shapes, app_name: str | None = None, replace: bool = True) -> str:
                 rect = uiax._rect(uiax._item(s.element).el)
                 if rect is None:
                     raise Bad(f"#{s.element} has no position on screen (look again)")
-            placed.append(place(s, rect, screens))
+            win = None
+            at = rect or ((s.nums[0], s.nums[1], 0, 0) if len(s.nums) >= 2 else None)
+            if at is not None:
+                from . import fit
+
+                win = fit.window_at((at[0] + at[2] / 2, at[1] + at[3] / 2))
+            placed.append(place(s, rect, screens, window=win))
         except (Bad, ValueError) as e:
             problems.append(f"{n}. {e}")
     if placed:

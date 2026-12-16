@@ -89,20 +89,26 @@ def screens_topleft(frames, primary_h: float) -> list[tuple[float, float, float,
     return out
 
 
-def place(target, width: float, screens, height: float = HEIGHT) -> tuple[float, float, bool]:
+def place(target, width: float, screens, height: float = HEIGHT, window=None) -> tuple[float, float, bool]:
     """Top-left corner (Accessibility coordinates) of a pill `width` wide for target (x, y, w, h), and whether it
-    sits above the target (else below). Centred on the target, above it when there's room on its screen, never off
-    the screen's edges."""
+    sits above the target (else below). Centred on the target, above it when there's room, below when there isn't;
+    inside the target's window (x, y, w, h) when given, and never off the screen's edges."""
+    from . import fit
+
     tx, ty, tw, th = (float(v) for v in target)
     cx, cy = tx + tw / 2, ty + th / 2
     scr = next((s for s in screens if s[0] <= cx < s[0] + s[2] and s[1] <= cy < s[1] + s[3]),
                screens[0] if screens else (0.0, 0.0, 1e5, 1e5))
-    sx, sy, sw, sh = scr
     full = height + TAIL
-    above = ty - GAP - full >= sy + MARGIN
+    _, top, _, bottom = fit.area(scr, window, MARGIN)
+    above = ty - GAP - full >= top
+    if not above and ty + th + GAP + full > bottom:  # no room in the window either way: the screen's room decides
+        above = ty - GAP - full >= fit.area(scr, None, MARGIN)[1]
     y = ty - GAP - full if above else ty + th + GAP
-    y = min(max(y, sy + MARGIN), sy + sh - full - MARGIN)
-    x = min(max(cx - width / 2, sx + MARGIN), sx + sw - width - MARGIN)
+    x, _, _, _ = fit.clamp(cx - width / 2, y, width, full, scr, window, MARGIN)
+    # up and down: inside the window when that side has room, else only on the screen (never over the target)
+    fits = y >= top and y + full <= bottom
+    _, y, _, _ = fit.clamp(x, y, width, full, scr, window if fits else None, MARGIN)
     return x, y, above
 
 
@@ -239,7 +245,10 @@ def _show_main(target, text: str, on_answer) -> None:
     primary_h = screens[0].frame().size.height
     tl = screens_topleft([((s.frame().origin.x, s.frame().origin.y), (s.frame().size.width, s.frame().size.height))
                           for s in screens], primary_h)
-    x, y, above = place(target, lay["width"], tl)
+    from . import fit
+
+    win_rect = fit.window_at((float(target[0]) + float(target[2]) / 2, float(target[1]) + float(target[3]) / 2))
+    x, y, above = place(target, lay["width"], tl, window=win_rect)
     fx, fy, fw, fh = cocoa_frame(x, y, lay["width"], primary_h)
     view.text, view.lay, view.above = text, lay, above
     view.tail_x = float(target[0]) + float(target[2]) / 2 - x

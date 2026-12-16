@@ -140,7 +140,7 @@ def guide_scene(lines, controls):
         draw_window()
         placed = []
         for line, control in zip(lines, controls):
-            placed.append(guide.place(guide.parse(line), r[control] if control else None, SCREEN))
+            placed.append(guide.place(guide.parse(line), r[control] if control else None, SCREEN, window=WIN))
         guide_overlay.draw_all(placed, 0, 0)
     return paint
 
@@ -155,7 +155,7 @@ def companion_scene(state, text="", at=None, trail=False, pointer=(520, 300)):
         m = C.Model()
         if at:
             m.set_state("thinking", 0.0, pointer=pointer, screen=SCREEN[0])
-            m.work_at(at, 1.0)
+            m.work_at(at, 1.0, window=WIN)
             t = 1.0 + (m.flight.duration * 0.55 if trail else m.flight.duration + 0.01)
             if state != "working":
                 m.set_state(state, t, text=text)
@@ -166,7 +166,8 @@ def companion_scene(state, text="", at=None, trail=False, pointer=(520, 300)):
         f = m.frame(t)
         if pointer and state in ("listening", "thinking"):
             _pointer(pointer)
-        C.draw_mark(f["point"], f["state"], f["text"], 0, 0, phase=0.6, trail=f["trail"], right=W)
+        C.draw_mark(f["point"], f["state"], f["text"], 0, 0, phase=0.6, trail=f["trail"], right=W,
+                    window=f.get("window"))
     del r
     return paint
 
@@ -199,7 +200,7 @@ def pill_scene(target, text):
         tw = NSString.stringWithString_(text).sizeWithAttributes_({NSFontAttributeName: brand.font(13, "medium")}
                                                                    ).width
         lay = pill.layout(tw)
-        x, y, above = pill.place(target, lay["width"], SCREEN)
+        x, y, above = pill.place(target, lay["width"], SCREEN, window=WIN)
         # the pill's own view draws in Cocoa coordinates: draw it into a small image and place that
         img = _pill_image(text, lay, above, target[0] + target[2] / 2 - x)
         img.drawInRect_fromRect_operation_fraction_respectFlipped_hints_(

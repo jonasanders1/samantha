@@ -128,6 +128,7 @@ class Model:
     since: float = 0.0
     reduce_motion: bool = False
     history: list = field(default_factory=list)
+    window: tuple | None = None   # the frame of the window she's working in: her words stay inside it
 
     def set_state(self, state: str, now: float, text: str = "", pointer=None, screen=None) -> None:
         if state not in STATES:
@@ -139,11 +140,12 @@ class Model:
         self.state, self.text, self.since = state, short(text), now
         self.history.append(state)
         if state in ("listening", "thinking") and pointer is not None and screen is not None:
+            self.window = None
             self.move(rest(pointer, screen), now)
 
-    def work_at(self, point, now: float) -> None:
-        """She acts at point: fly there (or appear there with Reduce Motion)."""
-        self.state, self.since, self.text = "working", now, ""
+    def work_at(self, point, now: float, window=None) -> None:
+        """She acts at point (in window, its frame, when known): fly there (or appear there with Reduce Motion)."""
+        self.state, self.since, self.text, self.window = "working", now, "", window
         self.history.append("working")
         self.move(tuple(point), now)
 
@@ -175,7 +177,7 @@ class Model:
         dx = shake(now - self.since, self.reduce_motion) if self.state == "error" else 0.0
         moving_bars = STYLE[self.state][1] and not self.reduce_motion
         return {"visible": True, "point": (p[0] + dx, p[1]), "trail": self.flight.trail(now) if flying else [],
-                "state": self.state, "text": self.text,
+                "state": self.state, "text": self.text, "window": self.window,
                 "animating": flying or moving_bars or self.state in ("done", "error") or dx != 0.0}
 
 
@@ -186,10 +188,31 @@ _ticking = [False]
 _lock = threading.Lock()
 
 
+def text_x(x: float, width: float, right: float | None = None, left: float | None = None) -> float:
+    """Left edge of the words (width wide) beside the mark at x: right of it when they fit before `right`, else left
+    of it; then kept between left and right (Accessibility points; 4 points of air at each edge)."""
+    r = SIZE / 2
+    bx = x + r + 6 if right is None or x + r + 6 + width <= right - 4 else x - r - 6 - width
+    if left is not None and bx < left + 4:
+        bx = left + 4
+    if right is not None and bx + width > right - 4 and (left is None or right - 4 - width >= left + 4):
+        bx = right - 4 - width
+    return bx
+
+
+def bounds_x(screen_right: float | None, window=None) -> tuple[float | None, float | None]:
+    """(left, right) the words may use: the window's, within the screen's right edge."""
+    if not window:
+        return None, screen_right
+    wl, wr = float(window[0]), float(window[0]) + float(window[2])
+    return wl, (wr if screen_right is None else min(wr, screen_right))
+
+
 def draw_mark(point, state: str, text: str, ox: float, oy: float, phase: float = 0.0, trail=(),
-              right: float | None = None) -> None:
+              right: float | None = None, window=None) -> None:
     """Draw the mark (and its trail and text) into the current flipped context; (ox, oy) is its top-left corner
-    in Accessibility points. Used by the panel and the sample images."""
+    in Accessibility points; right: the screen's right edge; window: the frame her words stay inside. Used by the
+    panel and the sample images."""
     from AppKit import NSBezierPath, NSMakeRect
 
     from . import brand
@@ -240,7 +263,8 @@ def draw_mark(point, state: str, text: str, ox: float, oy: float, phase: float =
         t = NSString.stringWithString_(text)
         sz = t.sizeWithAttributes_(attrs)
         bw = sz.width + 20
-        bx = x + r + 6 if right is None or x + r + 6 + bw <= right - ox - 4 else x - r - 6 - bw  # flip left
+        lo, hi = bounds_x(right, window)
+        bx = text_x(point[0], bw, hi, lo) - ox  # right of the mark, else left of it; inside the window
         box = NSMakeRect(bx, y - 11, bw, 22)
         pill = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(box, 11, 11)
         brand.color("card", 0.96).setFill()
@@ -279,7 +303,7 @@ def _make():
             f = _model.frame(now)
             if f.get("visible"):
                 draw_mark(f["point"], f["state"], f["text"], self.ox, self.oy, phase=now, trail=f["trail"],
-                          right=self.ox + self.bounds().size.width)
+                          right=self.ox + self.bounds().size.width, window=f.get("window"))
 
     win = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
         NSMakeRect(0, 0, 100, 100), NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel,
@@ -375,7 +399,12 @@ def set_state(state: str, text: str = "") -> None:
 
 def work_at(x: float, y: float) -> None:
     """From any thread: she is acting at screen point (x, y)."""
-    _post(lambda: _model.work_at((float(x), float(y)), time.monotonic()))
+    if not ENABLED[0]:
+        return
+    from . import fit
+
+    window = fit.window_at((float(x), float(y)))
+    _post(lambda: _model.work_at((float(x), float(y)), time.monotonic(), window))
 
 
 def enable(on: bool) -> None:
