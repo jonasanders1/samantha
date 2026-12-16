@@ -598,7 +598,8 @@ _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])|\n{2,}|\n(?=[-*•\d]
 
 
 class SentenceSplitter:
-    """Feed text deltas; get back whole sentences (speakable) as soon as they end."""
+    """Feed text deltas; get back whole sentences (speakable) as soon as they end. Voice tags stay, as
+    markers (orbit/fillers.py)."""
 
     def __init__(self):
         self.buf = ""
@@ -611,13 +612,13 @@ class SentenceSplitter:
             if not m:
                 break
             sentence, self.buf = self.buf[: m.start()], self.buf[m.end():]
-            s = spoken(sentence, limit=10_000)
+            s = spoken(sentence, limit=10_000, keep_tags=True)
             if s:
                 out.append(s)
         return out
 
     def flush(self) -> list[str]:
-        s = spoken(self.buf, limit=10_000)
+        s = spoken(self.buf, limit=10_000, keep_tags=True)
         self.buf = ""
         return [s] if s else []
 
@@ -704,24 +705,32 @@ async def drain_stale(client, log: Callable[[str], Any] = print) -> int:
 
 async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | None = None,
                       on_tool: Callable[[str, dict], Any] | None = None,
-                      on_usage: Callable[[float], Any] | None = None, tasks: set | None = None) -> TurnResult:
+                      on_usage: Callable[[float], Any] | None = None, tasks: set | None = None,
+                      extras: bool = True) -> TurnResult:
     """Send one prompt and stream the answer. on_sentence gets speakable sentences as they arrive
     (from partial messages when include_partial_messages is on, else per text block). `tasks` collects the ids
-    of subagents started in this turn and still running (so a stop can stop them too)."""
+    of subagents started in this turn and still running (so a stop can stop them too). extras: an occasional
+    filler or [chuckle] may be voiced (at most one per answer; orbit/fillers.py); res keeps plain text."""
     from claude_agent_sdk import (TERMINAL_TASK_STATUSES, AssistantMessage, ResultMessage, StreamEvent, TaskStartedMessage,
                                   TextBlock, ToolUseBlock)
+
+    from . import fillers
 
     t0 = time.perf_counter()
     res = TurnResult()
     split = SentenceSplitter()
+    voice = fillers.Limiter(allowed=extras)
     streamed = False
     texts: list[str] = []
 
     async def emit(sentences: list[str]) -> None:
         for s in sentences:
+            s = voice.voice(s)
+            if not s:
+                continue
             if res.first_text_s is None:
                 res.first_text_s = time.perf_counter() - t0
-            res.sentences.append(s)
+            res.sentences.append(fillers.plain(s))
             if on_sentence:
                 r = on_sentence(s)
                 if isinstance(r, Awaitable):
@@ -783,7 +792,7 @@ async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | N
                 if not res.sentences:
                     await emit(split.feed(msg.result + "\n\n") + split.flush())
     await emit(split.flush())
-    res.raw = (texts[-1] if texts else "").strip()
+    res.raw = fillers.plain((texts[-1] if texts else "").strip())
     res.text = spoken(res.raw, limit=2000)
     res.seconds = time.perf_counter() - t0
     return res

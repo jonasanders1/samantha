@@ -19,7 +19,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import signoff, soul
+from . import fillers, signoff, soul
 from . import config as config_mod
 from . import instant, transcript
 from .agent_core import Gate
@@ -245,7 +245,7 @@ def run_text(cfg: dict, speak: bool) -> None:
         speaker.load()
 
     def say(t: str) -> None:
-        print(f"Orbit: {t}", flush=True)
+        print(f"Orbit: {fillers.plain(t)}", flush=True)
         if speaker:
             speaker.speak(t)
 
@@ -312,7 +312,7 @@ def run_voice(cfg: dict, status=None, on_ready=None, on_tasks=None, on_question=
     _quiet(listener.load)
     speaker = Speaker(cfg["tts"])
     _quiet(speaker.load)
-    conv = Conversation(speak=lambda t: (print(f"Orbit: {t}", flush=True), speaker.speak(t)))
+    conv = Conversation(speak=lambda t: (print(f"Orbit: {fillers.plain(t)}", flush=True), speaker.speak(t)))
     system_tools.on_timer_done = conv.announce
     orbit = Assistant(cfg, conv)
     if on_details:  # task reports also go to the Orbit window

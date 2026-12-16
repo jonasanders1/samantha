@@ -272,8 +272,12 @@ class ClaudeBridge:
                         ";".join(r.tools), ";".join(r.denied), r.text, r.error or ""])
 
 
-def spoken(text: str, limit: int = 400) -> str:
-    """Make Claude's final message speakable: no markdown, no links, not too long."""
+def spoken(text: str, limit: int = 400, keep_tags: bool = False) -> str:
+    """Make Claude's final message speakable: no markdown, no links, not too long. Voice tags ([chuckle]) are
+    dropped, or with keep_tags turned into markers for the Speaker (orbit/fillers.py)."""
+    from . import fillers
+
+    text = fillers.mark(text) if keep_tags else fillers.plain(text or "")
     text = re.sub(r"```.*?```", "", text or "", flags=re.S)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"https?://\S+", "", text)

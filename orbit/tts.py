@@ -137,14 +137,21 @@ class Speaker:
             return False
 
     # -- public API -------------------------------------------------------
-    def speak(self, sentence: str) -> None:
-        sentence = sentence.strip()
-        if not sentence:
-            return
-        self.history = (self.history + [(time.perf_counter(), sentence)])[-20:]
-        from . import transcript
+    @property
+    def tags(self) -> bool:
+        """Does this voice perform [chuckle] and [laugh]? Only Chatterbox Turbo (orbit/fillers.py)."""
+        model = str(self.cfg.get("model") or "").lower()
+        return self.engine == "mlx" and "chatterbox" in model and "turbo" in model
 
-        transcript.orbit(sentence)
+    def speak(self, sentence: str) -> None:
+        from . import fillers, transcript
+
+        sentence = sentence.strip()
+        shown = fillers.plain(sentence).strip()  # the transcript, live window and echo check never see a tag
+        if not shown:
+            return
+        self.history = (self.history + [(time.perf_counter(), shown)])[-20:]
+        transcript.orbit(shown)
         min_words = int(self.cfg.get("clause_split_words", 0) or 0)
         if min_words and self.engine == "mlx":
             # Slow voices: speak "Hi, the fix is done:" while "all tests pass" is still being made.
@@ -154,10 +161,12 @@ class Speaker:
         self._queue(sentence)
 
     def _queue(self, sentence: str) -> None:
+        from . import fillers
+
         with self._lock:
             self._pending += 1
             self._idle.clear()
-        self._text_q.put((self._gen, sentence))
+        self._text_q.put((self._gen, fillers.for_voice(sentence, self.tags), fillers.plain(sentence)))
 
     def wait(self) -> None:
         """Block until everything queued has been spoken."""
@@ -205,12 +214,12 @@ class Speaker:
 
     def _synth_loop(self) -> None:
         while True:
-            gen, text = self._text_q.get()
+            gen, said, text = self._text_q.get()  # said: what the voice gets (maybe a tag); text: what's shown
             audio = None
             if gen == self._gen:
                 if self.engine == "system" or (self.engine in ("kokoro", "mlx") and self.model is not None):
                     try:
-                        audio = self._synth(text)
+                        audio = self._synth(said)
                     except Exception as e:  # pragma: no cover
                         print(f"[tts] synthesis failed: {e}")
                         audio = text  # play loop falls back to `say`

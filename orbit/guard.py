@@ -274,7 +274,8 @@ class Guard:
                     prompt = f"{soul.mode_line(self.cfg)}\n{prompt}"
                 res = await asyncio.wait_for(
                     stream_turn(client, prompt, on_sentence=self.conv.say,
-                                on_tool=lambda n, i: self.on_tool and self.on_tool(n, i), tasks=self._tasks),
+                                on_tool=lambda n, i: self.on_tool and self.on_tool(n, i), tasks=self._tasks,
+                                extras=soul.mode(self.cfg) != "serious"),
                     float(self.cfg.get("timeout_s", 300)))
                 if res.cost_usd is not None:
                     res.cost_usd, self._session_cost = max(0.0, res.cost_usd - self._session_cost), res.cost_usd
