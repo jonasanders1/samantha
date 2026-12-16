@@ -20,6 +20,7 @@ import urllib.request
 import rumps
 
 from . import config as config_mod
+from . import uitiming
 from .main import quiet_startup, run_voice
 
 ICONS = {"loading": "◌", "ready": "◉", "listening": "●", "thinking": "◍", "speaking": "◎", "paused": "○",
@@ -157,7 +158,8 @@ class SamanthaApp(rumps.App):
         from .live import LiveFeed
 
         show_live = bool((self.cfg.get("ui") or {}).get("live_window", True))
-        self.live = LiveFeed(on_change=lambda st: self.ui(lambda: self._live_panel().show(st)), enabled=show_live)
+        self.live = LiveFeed(on_change=lambda st: self.ui(lambda: self._live_panel().show(st), uitiming.live_event(st)),
+                            enabled=show_live)
         self.live_item = rumps.MenuItem("Show live window", callback=self.toggle_live)
         self.live_item.state = show_live
         from . import soul
@@ -229,20 +231,24 @@ class SamanthaApp(rumps.App):
         rumps.Timer(self._drain_ui, 0.1).start()
         rumps.Timer(self._draw_icon, 0.12).start()
 
-    def ui(self, fn) -> None:
-        """AppKit may only be touched on the main thread (doing it elsewhere crashed Samantha): queue it."""
-        self._ui.put(fn)
+    def ui(self, fn, event: str = "") -> None:
+        """AppKit may only be touched on the main thread (doing it elsewhere crashed Samantha): queue it.
+        A named event is timed into logs/ui_latency.csv (samantha/uitiming.py)."""
+        self._ui.put((fn, event, time.perf_counter()))
 
     def _drain_ui(self, _):
         while True:
             try:
-                fn = self._ui.get_nowait()
+                fn, event, asked = self._ui.get_nowait()
             except queue.Empty:
                 return
+            started = time.perf_counter()
             try:
                 fn()
             except Exception as e:  # noqa: BLE001
                 print(f"[menu] {e!r}", flush=True)
+            if event:
+                uitiming.record(event, asked, started, time.perf_counter())
 
     def set_shortcut(self, value: str) -> None:
         """Menu: pick a shortcut. Saved to config.yaml and used right away."""
@@ -385,7 +391,7 @@ class SamanthaApp(rumps.App):
     def _ready(self, trigger):
         self.trigger = trigger
         if hasattr(trigger, "on_type"):
-            trigger.on_type = lambda: self.ui(lambda: self.open_type_box(None))
+            trigger.on_type = lambda: self.ui(lambda: self.open_type_box(None), "type_box")
 
     def open_type_box(self, _):
         """Menu or Cmd+Shift+Space: type to her in the live window (numbers, names she didn't catch, a yes/no).
@@ -567,12 +573,12 @@ class SamanthaApp(rumps.App):
         sentences = [x for x in re.split(r"(?<=[.!?])\s+", q.explain or "") if x and not re.search(
             r"Say yes or no|in the (Samantha|Samantha) window|details are", x)]
         sentence = " ".join(sentences[:2]) if (q.explain or "") != q.text else ""
-        self.ui(lambda: self._panel().ask(q.text, q.details, answer, sentence=sentence))
+        self.ui(lambda: self._panel().ask(q.text, q.details, answer, sentence=sentence), "card:ask")
         if getattr(q, "target", None):  # a UI step: also a small "Press Send  Cancel  Yes" right at the control
             pill.show(q.target, q.action or "Press this", answer)
 
     def _on_details(self, title: str, text: str):
-        self.ui(lambda: self._panel().info(title, text))
+        self.ui(lambda: self._panel().info(title, text), "card:info")
 
     def _tool_title(self, live) -> None:
         """The menu's first line names what she's doing: 'Samantha · Checking your mail'."""
