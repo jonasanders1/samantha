@@ -514,8 +514,8 @@ for _f in FINGERS:
     _JOINTS[f"{_f}MCP"] = f"VNHumanHandPoseObservationJointName{_f}MCP"
 
 
-def camera_ready() -> str:
-    """"" when the camera can be used; else why not (in words for the user)."""
+def camera_ready(what: str = "hand mode") -> str:
+    """"" when the camera can be used; else why not (in words for the user). what: the feature that wants it."""
     from Foundation import NSBundle
 
     import plistlib
@@ -541,7 +541,7 @@ def camera_ready() -> str:
         AV.AVCaptureDevice.requestAccessForMediaType_completionHandler_(AV.AVMediaTypeVideo, lambda ok: done.set())
         done.wait(60)
         if AV.AVCaptureDevice.authorizationStatusForMediaType_(AV.AVMediaTypeVideo) != 3:
-            return "The camera permission wasn't given, so hand mode stays off."
+            return f"The camera permission wasn't given, so {what} stays off."
     return ""
 
 

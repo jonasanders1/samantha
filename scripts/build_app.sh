@@ -37,7 +37,7 @@ cat > "$APP/Contents/Info.plist" <<PL
   <key>NSContactsUsageDescription</key><string>Orbit learns the names in your contacts so it hears them right. Only names, and they stay on this Mac.</string>
   <key>NSMicrophoneUsageDescription</key><string>Orbit listens for your voice commands. Audio stays on this Mac.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Orbit uses what your Mac is playing (videos, music) to filter it out of the microphone, so it only hears you. Nothing is recorded or sent anywhere.</string>
-  <key>NSCameraUsageDescription</key><string>Hand mode (only when you turn it on): Orbit watches your hand to move windows. Frames are read on this Mac and never kept or sent.</string>
+  <key>NSCameraUsageDescription</key><string>Hand mode and live view (only when you turn them on): Orbit sees your hands and face to move windows or draw on its camera view. Frames are read on this Mac and never kept or sent.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Orbit tells you where your Mac is when you ask.</string>
   <key>NSLocationUsageDescription</key><string>Orbit tells you where your Mac is when you ask.</string>
   <key>NSAppleEventsUsageDescription</key><string>Orbit controls apps like Notes, Spotify and System Events when you ask it to.</string>
