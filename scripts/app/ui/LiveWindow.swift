@@ -91,6 +91,10 @@ final class LiveWindow {
     // -- from the brain ------------------------------------------------------------------------------------
     func show(_ m: Msg) {
         let mode = m.str("mode")
+        if mode == "hidden" && !win.typing && visible {
+            fade(false)  // fade out what is on screen; the next turn's content comes with its own show()
+            return
+        }
         model.mode = mode
         model.you = m.str("you")
         model.stable = Int(m.num("stable"))
@@ -100,7 +104,7 @@ final class LiveWindow {
         model.started = m.num("started")
         model.finished = m.num("finished")
         model.now = Date().timeIntervalSince1970
-        if mode == "hidden" && !model.typing {
+        if mode == "hidden" && !win.typing {
             fade(false)
             return
         }
@@ -111,7 +115,7 @@ final class LiveWindow {
     func level(_ v: Double) { model.level = v }
 
     func typeBox(_ on: Bool) {
-        if on && !model.typing { startTyping() } else if !on && model.typing { stopTyping("shortcut again") }
+        if on && !win.typing { startTyping() } else if !on && win.typing { stopTyping("shortcut again") }
     }
 
     // -- typing to it -------------------------------------------------------------------------------------
@@ -152,17 +156,26 @@ final class LiveWindow {
     }
 
     func stopTyping(_ why: String = "") {
-        guard model.typing else { return }
-        model.typing = false
+        guard win.typing else { return }
         win.typing = false
-        model.draft = ""
-        field.stringValue = ""
         win.makeFirstResponder(nil)
         win.resignKey()
         if let p = previous { p.activate() }
         previous = nil
         bridge.send(["t": "typing", "on": false, "why": why])
-        if model.mode == "hidden" || model.finished > 0 { fade(false) } else { layout() }
+        let reset = { [weak self] in
+            guard let self else { return }
+            self.model.typing = false
+            self.model.draft = ""
+            self.field.stringValue = ""
+        }
+        if model.mode == "hidden" || model.finished > 0 {
+            // keep the typing box on screen while it fades, so the older turn doesn't flash up for a moment
+            fade(false) { [weak self] in if self?.visible == false { reset() } }
+        } else {
+            reset()
+            layout()
+        }
     }
 
     private func send() {
@@ -200,15 +213,19 @@ final class LiveWindow {
 
     private func hovered() -> Bool { win.frame.contains(NSEvent.mouseLocation) }
 
-    private func fade(_ show: Bool) {
+    private func fade(_ show: Bool, done: (() -> Void)? = nil) {
         if show && !visible {
             visible = true
             win.orderFrontRegardless()
             win.animator().alphaValue = 1
             startTimer()
+            done?()
         } else if !show && visible {
             visible = false
-            win.animator().alphaValue = 0
+            NSAnimationContext.runAnimationGroup({ _ in win.animator().alphaValue = 0 },
+                                                completionHandler: { done?() })
+        } else {
+            done?()
         }
     }
 
