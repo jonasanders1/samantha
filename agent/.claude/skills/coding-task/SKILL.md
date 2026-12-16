@@ -28,7 +28,7 @@ never in the repo's main checkout and never by you.
    `agents: [{"agent": "claude", "prompt": "<full instructions>"}]` (never without `agents`).
    Check the result lists the agent (`agents` not empty / a session or terminal for it). If it's empty, start it
    with mcp__plugin_paradev_paradev__agents_create (workspaceId, hostId, agent "claude", prompt), or
-   `paradev agents run`. Never do the coding yourself in the worktree instead.
+   `paradev agents create`. Never do the coding yourself in the worktree instead.
    The prompt is the whole brief: what to change and why, the user's words, the repo's rules below (tests, commit
    on the branch, push/PR only as step 4 says), and to end with a short summary.
    Report the workspace name and the machine it runs on.
@@ -36,8 +36,17 @@ never in the repo's main checkout and never by you.
    asked for it, or the user's rules say how that repo ships (e.g. "push fixes straight to main": then push
    the worktree's commits to main, with no PR and no other branch). A PR always targets the repo's default
    branch, never whatever branch the main checkout happens to be on.
-5. Spoken summary: what you handed off, to which machine and workspace. When asked later, read the agent's
-   session (sessions_read / terminals read) for what changed, the test result and the branch.
+5. Then finish your turn right away. Orbit itself watches every agent you start or message (it sees the
+   create/send call) and says the agent's real result the moment it stops, or its question. So never wait for
+   the agent: no `sleep`, no polling, no `paradev agents wait` (blocking or in the background), no "I'll check
+   every minute". Your final message: what you handed off, to which machine and workspace (Orbit says "<task>
+   is handed off" and reports the agent's result later).
+   Steps for after the agent is done belong in the agent's prompt (tests, commit, push/PR as step 4 says,
+   screenshots). Only for a step the agent can't do itself, end your final message with one line
+   `After the agent: <what you'll do>`; Orbit brings you back with the agent's last message when it stops.
+   A follow-up for the agent goes in with `paradev terminals send` (or sessions_send); Orbit watches that too.
+   When asked later, read the agent's session (agents read / terminals read) for what changed, the test result
+   and the branch.
 
 Never edit files in the project's main checkout path, never switch its branch, never push to main unless the
 user's rules say that repo ships straight to main.
