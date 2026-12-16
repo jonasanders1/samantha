@@ -43,7 +43,7 @@ PATHS = {
     "skills": "learning/skills", "review": "learning/review.md",
     "integrations": "integrations", "worker_mcp": "integrations/worker-mcp.json", "mail": "integrations/mail.yaml",
     "config": "settings/config.yaml", "private_words": "settings/private-words.txt",
-    "data": "data", "episodes": "data/episodes", "task_reports": "data/tasks", "replay": "data/replay",
+    "data": "data", "episodes": "data/episodes", "task_reports": "data/tasks", "handoffs": "data/handoffs.json", "replay": "data/replay",
     "logs": "logs", "run": "run",
 }
 # Where layout 1 kept things (relative to home), for the migration.

@@ -321,8 +321,8 @@ class Panel:
         self.render()
 
     def set_tasks(self, rows: list[dict]) -> None:
-        """rows: {name, status, seconds, cost, detail}. Only running ones are shown."""
-        self.tasks = [r for r in rows if r.get("status") in ("starting", "running")]
+        """rows: {name, status, seconds, cost, detail}. Only running ones (and ones whose agent works on) are shown."""
+        self.tasks = [r for r in rows if r.get("status") in ("starting", "running", "waiting")]
         self.render()
 
     def hide(self) -> None:

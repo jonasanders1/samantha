@@ -167,7 +167,7 @@ class SwiftPanel:
                      "sources": names, "event": event})
 
     def set_tasks(self, rows: list[dict]) -> None:
-        self.tasks = [r for r in rows if r.get("status") in ("starting", "running")]
+        self.tasks = [r for r in rows if r.get("status") in ("starting", "running", "waiting")]  # waiting: its agent works
         bridge.send({"t": "tasks", "rows": [{"name": r["name"], "seconds": r.get("seconds", 0),
                                              "cost": r.get("cost", 0), "detail": r.get("detail") or ""}
                                             for r in self.tasks]})

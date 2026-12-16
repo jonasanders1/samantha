@@ -13,6 +13,7 @@ import csv
 import re
 import subprocess
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -31,6 +32,8 @@ and is doing other things meanwhile; Orbit reads your progress and final message
   question as your final message.
 - Follow the rules in CLAUDE.md and the skills (coding always in a new Paradev worktree; outgoing messages are
   read back to the user word for word by the host before they are sent - just call the tool).
+- Once you've handed work to a Paradev agent, finish: Orbit watches that agent and says its result when it
+  stops. Never sleep, poll or wait for it (not in the background either).
 - Finish in exactly this shape (line breaks matter; never label the first part "Spoken summary"):
   1-2 plain sentences that are said out loud (no markdown, brackets or links): what you did and the result.
   Details:
@@ -57,7 +60,7 @@ and is doing other things meanwhile; Orbit reads your progress and final message
 class Task:
     name: str
     instructions: str
-    status: str = "starting"          # starting | running | done | failed | cancelled
+    status: str = "starting"          # starting | running | waiting (its Paradev agent works on) | done | failed | cancelled
     started: float = field(default_factory=time.time)
     finished: float | None = None
     last_update: str = ""
@@ -80,6 +83,10 @@ class Task:
     session_seen: float = 0.0         # the SDK's running total for this session, to log each run's share
     est_usd: float = 0.0              # live estimate while it runs (for the budget question)
     budget_next: float = 0.0
+    uid: str = field(default_factory=lambda: uuid.uuid4().hex[:12])  # ties handed-off agents to it (handoffs.py)
+    after: str = ""                   # what the worker still does once its agent is done ("After the agent: ...")
+    handoff_said: bool = False        # "... is handed off" was said (once)
+    next_prompt: str = ""             # the worker goes on with this when its turn has ended
 
     def age(self) -> str:
         s = int((self.finished or time.time()) - self.started)
@@ -88,7 +95,8 @@ class Task:
     def summary(self) -> str:
         extra = {"running": f", {self.last_update}" if self.last_update else "",
                  "done": f": {self.result}", "failed": f": {self.error}"}.get(self.status, "")
-        return f"{self.name}: {self.status} ({self.age()}){extra}"
+        status = "handed off, its agent in Paradev is still working" if self.status == "waiting" else self.status
+        return f"{self.name}: {status} ({self.age()}){extra}"
 
 
 def _screen_status() -> str:
@@ -131,7 +139,7 @@ def describe_tool(name: str, inp: dict) -> str:
 
 class TaskManager:
     def __init__(self, cfg: dict, loop: asyncio.AbstractEventLoop, conversation, options_factory: Callable[..., Any],
-                 client_factory: Callable[[Any], Any] | None = None, log_dir: Path | None = None):
+                 client_factory: Callable[[Any], Any] | None = None, log_dir: Path | None = None, probe: Any = None):
         self.cfg = cfg
         self.loop = loop
         self.conv = conversation
@@ -150,6 +158,18 @@ class TaskManager:
         default_logs = self.log_path.parent == profile.path("logs").resolve()
         self.reports_dir = profile.path("task_reports") if default_logs else self.log_path.parent / "task-reports"
         self._load_reports()
+        from . import handoffs
+
+        # Paradev agents a worker or the guard handed work to: watched until they stop, then said (handoffs.py).
+        watched = profile.path("handoffs") if default_logs else self.log_path.parent / "handoffs.json"
+        self.handoffs = handoffs.Watcher(loop, conversation, watched, on_settled=self._agent_settled, probe=probe)
+        self.handoffs.name_of = lambda w: next((t.name for t in self.tasks.values() if w.task and t.uid == w.task),
+                                               w.name)
+        handoffs.CURRENT[0] = self.handoffs
+        self.handoffs.resume()
+        for t in self.tasks.values():  # waiting on an agent nobody watches any more (its watch was lost)
+            if t.status == "waiting" and not self.handoffs.for_task(t.uid):
+                t.status = "done"
         self._ticker = asyncio.run_coroutine_threadsafe(self._tick(), loop)
 
     # -- tool API (called from the guard's MCP tools, on the agents loop) -------
@@ -166,7 +186,7 @@ class TaskManager:
     def start(self, name: str, instructions: str, kind: str = "general", project: str = "") -> str:
         name = re.sub(r"\s+", " ", name).strip()[:40] or "task"
         key = name.lower()
-        if key in self.tasks and self.tasks[key].status in ("starting", "running"):
+        if key in self.tasks and self.tasks[key].status in ("starting", "running", "waiting"):
             return f"A task called {name} is already running."
         if len(self.running()) >= self.max_running:
             return f"{self.max_running} tasks are already running: " + ", ".join(t.name for t in self.running()) + \
@@ -203,7 +223,10 @@ class TaskManager:
         t = self.tasks[key]
         full = f"\nFull final report:\n{t.full_result[:8000]}" if t.full_result else ""
         screen = _screen_status()
-        return t.summary() + (f"\nScreen: {screen}" if screen and t.name in screen else "") + full
+        agents = "".join(f"\nAgent in {w.name or w.workspace} ({'this Mac' if w.host == 'local' else 'host ' + w.host}): "
+                         f"{w.note or ('working' if w.status == 'watching' else w.outcome)}"
+                         for w in self.handoffs.for_task(t.uid))
+        return t.summary() + agents + (f"\nScreen: {screen}" if screen and t.name in screen else "") + full
 
     def rename(self, name: str, new_name: str) -> str:
         key = self._key(name)
@@ -245,6 +268,12 @@ class TaskManager:
         if not key:
             return f"No task matches '{name}'."
         task = self.tasks[key]
+        if task.status == "waiting":  # the agent goes on in Paradev; Orbit just stops waiting for it
+            self.handoffs.drop_task(task.uid)
+            task.status, task.finished = "cancelled", time.time()
+            self._save_report(task)
+            self.on_change()
+            return f"Stopped waiting for {task.name}. Its agent keeps going in Paradev."
         if task.status not in ("starting", "running"):
             return f"{task.name} isn't running ({task.status})."
         task.status = "cancelled"
@@ -273,6 +302,7 @@ class TaskManager:
                 gate = Gate(confirm=self._confirm(task), who=f"Task {task.name}", dry_run=self.dry_run,
                             read_only_patterns=self.cfg.get("read_only_patterns"), project=task.project)
                 gate._scopes = task.scopes  # one yes covers that kind of step for the whole task, follow-ups too
+                gate.task = task  # the agents it hands off are this task's (handoffs.py)
                 opts = self.options_factory(gate, resume, task.model) if task.model else \
                     self.options_factory(gate, resume)
                 if self.client_factory:
@@ -327,6 +357,8 @@ class TaskManager:
 
             final = await asyncio.wait_for(run_all(), self.timeout)
             task.full_result = (final or "").strip()
+            if self._handed_off(task, final):
+                return  # waiting for its Paradev agent, or that agent's result was said already
             spoken, more = speakable_summary(final)
             task.status, task.result = "done", spoken or "Finished."
             task.finished = time.time()
@@ -352,12 +384,95 @@ class TaskManager:
             self.conv.notify(f"Orbit: {task.name} failed", task.error)
         finally:
             task.finished = time.time()
-            keep = task.status == "done" and float(self.cfg.get("task_keep_alive_s", 600)) > 0
+            if task.status == "failed":  # the agent it handed off still runs: its result is said on its own
+                self._release(task)
+            elif task.status == "cancelled":
+                self.handoffs.drop_task(task.uid)
+            keep = (task.status == "done" and float(self.cfg.get("task_keep_alive_s", 600)) > 0) or task.next_prompt
             if not keep:
                 await self._close(task)
             self._log(task)
             self._save_report(task)
             self.on_change()
+            if task.next_prompt:  # its agent is done and the worker had steps for after it
+                prompt, task.next_prompt = task.next_prompt, ""
+                task.future = asyncio.ensure_future(self._run(task, prompt, resume=task.session_id))
+
+    # -- handed-off Paradev agents (handoffs.py) ------------------------------
+    def _handed_off(self, task: Task, final: str) -> bool:
+        """The worker's turn ended. If it handed work to a Paradev agent, the task isn't done until that agent
+        is: it waits (said once), or, when the agent already stopped, its real result is said now, once."""
+        watches = self.handoffs.for_task(task.uid)
+        if not watches:
+            return False
+        task.after = _after_steps(final) or task.after
+        if any(w.status == "watching" for w in watches):
+            task.status, task.last_update = "waiting", "handed off, its agent is working"
+            if not task.handoff_said:
+                task.handoff_said = True
+                self.conv.announce(f"{task.name} is handed off. I'll tell you when it's ready.")
+            return True
+        done = [w for w in watches if w.status == "settled" and not w.announced]
+        if not done:
+            return False
+        self._agents_done(task, done)
+        return True
+
+    def _agents_done(self, task: Task, done: list) -> None:
+        from . import handoffs, skills
+
+        for w in done:
+            self.handoffs.delivered(w)
+        if task.after:  # the worker goes on: what it does then is the task's result
+            said = "\n\n".join(f"{w.name or 'The agent'} ({w.outcome}):\n{w.message or '(no message)'}" for w in done)
+            task.next_prompt = (f"The Paradev agent you handed off has stopped. Its last message:\n\n{said}\n\n"
+                                f"Now do what you planned for after it: {task.after}")
+            task.after, task.status, task.last_update = "", "starting", "going on now that its agent is done"
+            return
+        w = done[-1]
+        text, more = handoffs.spoken(w, task.name)
+        task.full_result = "\n\n".join(f"## {x.name or 'Agent'}\n{x.message}" for x in done) if len(done) > 1 else \
+            (w.message or task.full_result)
+        task.result = speakable_summary(w.message)[0] or text
+        task.status = "failed" if w.outcome in ("failed", "gone") else "done"
+        task.error = text if task.status == "failed" else ""
+        task.finished, task.handoff_said = time.time(), False
+        self.on_change()
+        skills.from_task(task.name, task.instructions, task.tools, task.full_result)
+        self.conv.announce(text + (" The details are on screen." if more else ""))
+        self.conv.notify(f"Orbit: {task.name}", task.full_result or text)
+
+    def _agent_settled(self, w) -> bool:
+        """A watched agent stopped (on the agents loop). True when its task says it; False: the watcher does."""
+        task = next((t for t in self.tasks.values() if w.task and t.uid == w.task), None)
+        if task is None:
+            return False
+        w.name = w.name or task.name
+        if task.status in ("starting", "running"):
+            return True  # its worker is still on it: the result is said once, when the worker's turn ends
+        if task.status != "waiting":  # an earlier task's agent answering a follow-up: keep it for "what did it say"
+            task.full_result = w.message or task.full_result
+            task.result = speakable_summary(w.message)[0] or task.result
+            self._save_report(task)
+            return False
+        if any(x.status == "watching" for x in self.handoffs.for_task(task.uid)):
+            return False  # one of several agents: this one is said now, the task waits for the rest
+        self._agents_done(task, [w])
+        if task.next_prompt:
+            prompt, task.next_prompt = task.next_prompt, ""
+            task.future = asyncio.ensure_future(self._run(task, prompt, resume=task.session_id))
+        else:
+            self._log(task)
+        self._save_report(task)
+        self.on_change()
+        return True
+
+    def _release(self, task: Task) -> None:
+        """The worker failed after handing off: its agents are reported on their own."""
+        for w in self.handoffs.for_task(task.uid):
+            w.task, w.name = "", w.name or task.name
+            if w.status == "settled" and not w.announced:
+                self.handoffs.say(w, w.name)
 
     async def _close(self, task: Task) -> None:
         client, task.client = task.client, None
@@ -395,7 +510,8 @@ class TaskManager:
                 "name": t.name, "instructions": t.instructions, "status": t.status, "result": t.result,
                 "full_result": t.full_result, "error": t.error, "started": t.started, "finished": t.finished,
                 "cost_usd": round(t.cost_usd, 4), "session_id": t.session_id, "kind": t.kind,
-                "scopes": sorted(t.scopes), "project": t.project}, ensure_ascii=False))
+                "scopes": sorted(t.scopes), "project": t.project, "uid": t.uid, "after": t.after,
+                "handoff_said": t.handoff_said}, ensure_ascii=False))
         except OSError:
             pass
 
@@ -417,7 +533,9 @@ class TaskManager:
                      started=float(d.get("started") or 0), finished=d.get("finished"), result=d.get("result", ""),
                      full_result=d.get("full_result", ""), error=d.get("error", ""),
                      session_id=d.get("session_id"), cost_usd=float(d.get("cost_usd") or 0), kind=d.get("kind", "general"),
-                     scopes={k: 0.0 for k in d.get("scopes") or []}, project=d.get("project", ""))
+                     scopes={k: 0.0 for k in d.get("scopes") or []}, project=d.get("project", ""),
+                     after=d.get("after", ""), handoff_said=bool(d.get("handoff_said")))
+            t.uid = d.get("uid") or t.uid
             self.tasks[t.name.lower()] = t
         while len(self.tasks) > keep:
             self.tasks.pop(next(iter(self.tasks)))
@@ -435,6 +553,12 @@ class TaskManager:
                             len(t.tools), t.result, t.error])
         except OSError:
             pass
+
+
+def _after_steps(final: str) -> str:
+    """A worker's "After the agent: ..." line: steps it does itself once its Paradev agent is done."""
+    m = re.search(r"(?im)^[*_\s]*after the agent[*_\s]*:[*_\s]*(.+)$", final or "")
+    return m.group(1).strip() if m else ""
 
 
 def _first_sentences(text: str, n: int = 2, limit: int = 300) -> str:

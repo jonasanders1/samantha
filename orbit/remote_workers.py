@@ -241,11 +241,15 @@ def send(what: str, message: str) -> str:
                 continue
             for t in w.get("terminals", []):
                 if t.get("agent"):
+                    sent_at = time.time()
                     _paradev("terminals", "send", "--host", h["id"], "--workspace", w["id"], "--terminal", t["id"],
                              "--text", message, timeout=60)
+                    from . import handoffs
+
+                    handoffs.arm(h["id"], w["id"], t["id"], name=w.get("name", ""), armed_at=sent_at)  # say its answer
                     _log_sent({"host": h["name"], "session": s["session_id"], "via": "paradev terminal",
                                "message": message})
-                    return f"Typed it into {where}'s Paradev terminal. Ask me later what it answered."
+                    return f"Typed it into {where}'s Paradev terminal. I'll say what it answers when it's done."
         return (f"{where} is open in a window I can't type into (not a Paradev terminal), so nothing was sent. "
                 "Send it there yourself, or close that window and ask me again.")
     if not s["cwd"]:

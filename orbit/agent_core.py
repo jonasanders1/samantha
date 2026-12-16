@@ -397,6 +397,8 @@ class Gate:
     remember_s: float | None = None     # None = for the gate's lifetime (a task)
     _scopes: dict[str, float] = field(default_factory=dict)
     page: str = ""                      # the site the private browser is on (for plain questions)
+    task: Any = None                    # the worker's Task (None for the guard): who handed off an agent
+    allowed_at: dict[str, float] = field(default_factory=dict)  # tool_use_id -> when it was let through
 
     def scope(self, tool_name: str, tool_input: dict) -> str | None:
         if tool_name.startswith("mcp__orbit__ui_"):
@@ -596,6 +598,10 @@ class Gate:
                "permissionDecisionReason": why}
         if ok:
             out["updatedInput"] = tool_input  # with the tag added by decide()
+            if tool_use_id:  # after any spoken yes: a handed-off agent's answer is newer than this (orbit/handoffs.py)
+                self.allowed_at[tool_use_id] = time.time()
+                if len(self.allowed_at) > 200:
+                    self.allowed_at.pop(next(iter(self.allowed_at)))
         return {"hookSpecificOutput": out}
 
     async def can_use_tool(self, tool_name: str, tool_input: dict, context: Any):

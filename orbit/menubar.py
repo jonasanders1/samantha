@@ -376,8 +376,9 @@ class OrbitApp(rumps.App):
         self.task_manager = manager
         lines = []
         for t in list(manager.tasks.values())[-8:]:
-            icon = {"starting": "…", "running": "⏳", "done": "✓", "failed": "✗", "cancelled": "–"}.get(t.status, "?")
-            detail = t.last_update if t.status == "running" else (t.result or t.error or t.status)
+            icon = {"starting": "…", "running": "⏳", "waiting": "⏳", "done": "✓", "failed": "✗",
+                    "cancelled": "–"}.get(t.status, "?")
+            detail = t.last_update if t.status in ("running", "waiting") else (t.result or t.error or t.status)
             lines.append(f"{icon} {t.name} ({t.age()}): {detail}"[:90])
         self.task_lines = lines
         self._tasks_dirty = True
@@ -394,7 +395,7 @@ class OrbitApp(rumps.App):
             from .panel import task_rows
 
             rows = task_rows(m)  # the real task list: rows that aren't running any more leave the panel
-            if showing or any(r["status"] in ("starting", "running") for r in rows):
+            if showing or any(r["status"] in ("starting", "running", "waiting") for r in rows):
                 self._panel().set_tasks(rows)
         if not dirty:
             return

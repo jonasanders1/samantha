@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-from . import hidden, profile
+from . import handoffs, hidden, profile
 from .agent_core import AGENT_DIR, Gate
 from .claude_bridge import orbit_mcp_tools
 
@@ -280,7 +280,8 @@ def build_options(cfg: dict, gate: Gate, system_prompt: str, tools: list, model:
         mcp_servers={"orbit": create_sdk_mcp_server("orbit", "2.0", tools), **(extra_servers or {})},
         disallowed_tools=disallowed,
         hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[gate.hook])],
-               "PostToolUse": [HookMatcher(matcher=None, hooks=[hidden.post_tool_hook])]},  # secrets -> [SECRET_n]
+               # secrets -> [SECRET_n]; a Paradev agent handed work -> Orbit watches it (orbit/handoffs.py)
+               "PostToolUse": [HookMatcher(matcher=None, hooks=[hidden.post_tool_hook, handoffs.post_tool_hook(gate)])]},
         can_use_tool=gate.can_use_tool,
         include_partial_messages=partial,
         add_dirs=[str(p) for p in cfg.get("add_dirs", [])],

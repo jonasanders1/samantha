@@ -139,3 +139,16 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if f"{item.path.name}::{item.name}" in MAC_ONLY_TESTS:
             item.add_marker(pytest.mark.skip(reason="needs the Mac"))
+
+
+@pytest.fixture(autouse=True)
+def no_real_paradev(monkeypatch):
+    """Tests never run the paradev CLI to watch an agent: they pass a fake probe (tests/test_handoffs.py)."""
+    from orbit import handoffs
+
+    async def refuse(self, *a, **k):
+        raise AssertionError("a test tried to run the real paradev CLI (pass a fake probe)")
+
+    monkeypatch.setattr(handoffs.CliProbe, "_cli", refuse)
+    yield
+    handoffs.CURRENT[0] = None
