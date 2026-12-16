@@ -100,7 +100,8 @@ class SwiftLivePanel:
         self.on_send: Callable[[str], None] | None = None
         bridge.on("live_click", lambda m: self.on_open(" ".join(self.state.reply)))
         bridge.on("typed", self._typed)
-        bridge.on("typing", lambda m: setattr(self, "typing", bool(m.get("on"))))
+        bridge.on("typing", self._typing)
+        bridge.on("typing_check", _typing_check)
 
     def show(self, state: LiveState, event: str = "") -> None:
         self.state = state
@@ -117,12 +118,26 @@ class SwiftLivePanel:
         self.typing = False
         bridge.send({"t": "type_box", "on": False})
 
+    def _typing(self, m: dict) -> None:
+        self.typing = bool(m.get("on"))
+        if not self.typing and m.get("why") and m.get("why") != "sent":
+            print(f"[type] stopped typing ({m.get('why')})", flush=True)
+
     def _typed(self, m: dict) -> None:
         self.typing = False
         text = str(m.get("text") or "").strip()
         if text and self.on_send:
             print("[type] typed in the Swift live window", flush=True)
             self.on_send(text)
+
+
+def _typing_check(m: dict) -> None:
+    if m.get("lost"):
+        print(f"[type] the live window lost the keyboard to {m.get('front')} (the box stays; click it to type)",
+              flush=True)
+    else:
+        print(f"[type] typing in the live window (has the keyboard: {bool(m.get('key'))}, "
+              f"field focused: {bool(m.get('field'))}, front app: {m.get('front')})", flush=True)
 
 
 # -- the cards panel -------------------------------------------------------------------------------------

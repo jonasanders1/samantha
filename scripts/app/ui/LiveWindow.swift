@@ -46,6 +46,7 @@ final class LiveWindow {
     let bridge: Bridge
     var visible = false
     var previous: NSRunningApplication?
+    let field = TypeTextField()
     var timer: Timer?
 
     init(bridge: Bridge) {
@@ -60,16 +61,30 @@ final class LiveWindow {
         win.isReleasedWhenClosed = false
         win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         win.alphaValue = 0
+        field.setUp(size: YOU_SIZE, lineH: YOU_LINE_H, placeholder: "Type to Samantha…")
+        field.width = TEXT_W
         host = FitHostingView(rootView: AnyView(EmptyView()))
         host.sizingOptions = [.intrinsicContentSize]
         win.contentView = host
         let view = LiveView(model: model,
                             onClick: { [weak self] in self?.bridge.send(["t": "live_click"]) },
                             onSend: { [weak self] in self?.send() },
-                            onCancel: { [weak self] in self?.stopTyping() },
-                            onResize: { [weak self] in self?.layout() })
+                            onCancel: { [weak self] in self?.stopTyping("Esc") },
+                            onResize: { [weak self] in self?.layout() }, field: field)
         host.rootView = AnyView(view)
-        win.onEscape = { [weak self] in self?.stopTyping() }
+        win.onEscape = { [weak self] in self?.stopTyping("Esc") }
+        field.onSend = { [weak self] in self?.send() }
+        field.onCancel = { [weak self] in self?.stopTyping("Esc") }
+        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: win,
+                                               queue: .main) { [weak self] _ in
+            guard let self, self.model.typing else { return }  // keep the box; you can click back into it
+            self.bridge.send(["t": "typing_check", "key": false, "lost": true,
+                              "front": NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"])
+        }
+        field.onChange = { [weak self] text in
+            self?.model.draft = text
+            DispatchQueue.main.async { self?.layout() }
+        }
         host.onResize = { [weak self] in if self?.visible == true { self?.layout() } }
     }
 
@@ -96,7 +111,7 @@ final class LiveWindow {
     func level(_ v: Double) { model.level = v }
 
     func typeBox(_ on: Bool) {
-        if on && !model.typing { startTyping() } else if !on && model.typing { stopTyping() }
+        if on && !model.typing { startTyping() } else if !on && model.typing { stopTyping("shortcut again") }
     }
 
     // -- typing to her -------------------------------------------------------------------------------------
@@ -110,29 +125,49 @@ final class LiveWindow {
         layout()
         win.alphaValue = 1
         visible = true
+        field.stringValue = ""
         win.becomesKeyOnlyIfNeeded = false
         win.orderFrontRegardless()
         win.makeKey()
+        focusField()
         bridge.send(["t": "typing", "on": true])
         startTimer()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in  // for the log
+            guard let self, self.model.typing else { return }
+            self.bridge.send(["t": "typing_check", "key": self.win.isKeyWindow,
+                              "field": self.win.firstResponder === self.field.currentEditor(),
+                              "front": NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"])
+        }
     }
 
-    func stopTyping() {
+    /// A non-activating panel takes the keyboard with makeKey + makeFirstResponder (activating the app instead
+    /// doesn't work from the background). The field joins the window on SwiftUI's next pass, so retry briefly.
+    private func focusField(_ tries: Int = 10) {
+        if field.window === win, win.makeFirstResponder(field) {
+            field.styleEditor()
+            return
+        }
+        if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in
+            if self?.model.typing == true { self?.focusField(tries - 1) } } }
+    }
+
+    func stopTyping(_ why: String = "") {
         guard model.typing else { return }
         model.typing = false
         win.typing = false
         model.draft = ""
+        field.stringValue = ""
         win.makeFirstResponder(nil)
         win.resignKey()
         if let p = previous { p.activate() }
         previous = nil
-        bridge.send(["t": "typing", "on": false])
+        bridge.send(["t": "typing", "on": false, "why": why])
         if model.mode == "hidden" || model.finished > 0 { fade(false) } else { layout() }
     }
 
     private func send() {
-        let text = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        stopTyping()
+        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        stopTyping("sent")
         if !text.isEmpty { bridge.send(["t": "typed", "text": text]) }
     }
 
@@ -208,26 +243,14 @@ struct LiveView: View {
     let onSend: () -> Void
     let onCancel: () -> Void
     let onResize: () -> Void
-    @FocusState private var focused: Bool
+    let field: TypeTextField
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if model.typing {
                 Caps(text: "YOU", tint: "hint").frame(height: 14).padding(.bottom, 6)
-                TextField("", text: $model.draft, prompt: Text("Type to Samantha…").foregroundColor(Brand.c("hint")),
-                          axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(Brand.font(YOU_SIZE))
-                    .foregroundStyle(Brand.c("text"))
-                    .tint(Brand.c("accent"))
-                    .lineSpacing(YOU_LINE_H - Brand.nsFont(YOU_SIZE).boundingRectForFont.height + 2)
-                    .lineLimit(1...6)
-                    .focused($focused)
-                    .onSubmit(onSend)
-                    .onExitCommand(perform: onCancel)
-                    .onChange(of: model.draft) { _ in onResize() }
-                    .onAppear { focused = true }
-                    .frame(width: TEXT_W, alignment: .leading)
+                TypeFieldView(field: field)
+                    .frame(width: TEXT_W, height: field.intrinsicContentSize.height, alignment: .topLeading)
                     .padding(.bottom, 10)
             } else if !model.you.isEmpty || model.mode == "listening" {
                 Caps(text: "YOU", tint: "hint").frame(height: 14).padding(.bottom, 6)

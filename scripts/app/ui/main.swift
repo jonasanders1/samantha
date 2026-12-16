@@ -29,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bridge = Bridge(fd: mine)
         bridge.handler = { [weak self] m in self?.handle(m) }
         bridge.start()
+        if ProcessInfo.processInfo.environment["SAMANTHA_KEYSEEN"] != nil {  // dev: does the keyboard reach us?
+            NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+                self?.bridge.send(["t": "keyseen", "code": Int(e.keyCode)]); return e
+            }
+        }
         spawn(uiFD: theirs)
         close(theirs)
     }
@@ -114,6 +119,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "pill": pill?.show(m)
         case "pill_hide": pill?.hide()
         case "quit": NSApp.terminate(nil)
+        case "probe":  // dev: who has the keyboard (scripts/ui_demo.py, typing checks)
+            let w = live?.win
+            bridge.send(["t": "probe", "key": w?.isKeyWindow ?? false, "active": NSApp.isActive,
+                         "responder": w?.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
+                         "typing": live?.model.typing ?? false, "draft": live?.model.draft ?? "",
+                         "alpha": Double(w?.alphaValue ?? 0), "onscreen": w?.isVisible ?? false])
         case "snapshot":
             let views: [String: NSView?] = ["live": live?.host, "cards": cards?.host, "guide": guide?.view,
                                             "companion": companion?.view, "pill": pill?.view]
