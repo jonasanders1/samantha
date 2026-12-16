@@ -56,6 +56,10 @@ def status() -> dict[str, bool | str]:
         out["microphone"] = {3: True, 0: "not asked yet"}.get(_mic_status(), False)
     except Exception as e:
         out["microphone"] = f"unknown ({e})"
+    # Location Services: not a setup step (asked the first time the user says "where am I"), only reported.
+    from .tools import location
+
+    out["location"] = location.status()
     return out
 
 

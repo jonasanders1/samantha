@@ -64,6 +64,8 @@
   expect: {tool: get_time_or_date}
 - say: how much battery do i have left
   expect: {tool: get_battery}
+- say: where am i
+  expect: {tool: location}
 - say: how did i sleep last night
   expect: {tool: garmin, args: {what: sleep}}
 - say: set a timer for ten minutes for the pasta

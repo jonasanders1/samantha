@@ -68,6 +68,10 @@ spoken aloud.
 ## Memory
 - "Remember that ..." -> mcp__orbit__remember. Facts are in memory.md.
 
+## Where the Mac is
+- "Where am I", "read my Mac's location", "weather here" -> mcp__orbit__location (Location Services, with
+  accuracy and coordinates). Never work it out from an IP address; if you ever mention one, call it rough.
+
 ## Extra tools in background tasks
 Background tasks (not the guard) also have the MCP servers in the owner's integrations/worker-mcp.json; the
 owner's rules say which they are. For anything those servers do, the guard starts a task.

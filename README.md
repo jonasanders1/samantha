@@ -98,7 +98,7 @@ The voice-bars icon appears in the menu bar (◉ ready, ● listening, ◍ think
 
 **How "Hey Orbit" works (two stages, like Siri).** A tiny network (`orbit/models/hey_orbit.npz`, ~200 k weights) looks at openWakeWord's speech features of the mic every 80 ms; nothing else runs while you are quiet (no speech model, no Claude). When it fires, the speech model (already loaded for the shortcut) checks the last 2 s for its name, and only then the listening window opens. It is ignored while it talks. Retrain it with `scripts/wakeword/` (`gen_clips.py`, `train.py`, `measure.py`; synthetic voices only, nothing is played). Settings: `trigger.voice_wake`, `voice_wake_threshold`, `voice_wake_check`.
 
-One-time permissions, all for "Orbit" in System Settings > Privacy & Security (menu: **Set up permissions…** asks for each in turn): **Microphone**, **Accessibility** and **Input Monitoring** (for the shortcut), **Screen & System Audio Recording** (echo cancelling), and **Automation** prompts the first time Orbit controls System Events, Notes or Spotify. Logs go to `logs/orbit.log`. Only one copy runs at a time. `scripts/install_launch_agent.sh` is the older way to start at login; use the menu's **Start at login** instead.
+One-time permissions, all for "Orbit" in System Settings > Privacy & Security (menu: **Set up permissions…** asks for each in turn): **Microphone**, **Accessibility** and **Input Monitoring** (for the shortcut), **Screen & System Audio Recording** (echo cancelling), and **Automation** prompts the first time Orbit controls System Events, Notes or Spotify. **Location Services** is asked the first time you say "where am I". Logs go to `logs/orbit.log`. Only one copy runs at a time. `scripts/install_launch_agent.sh` is the older way to start at login; use the menu's **Start at login** instead.
 
 **Using any app itself.** Orbit can operate Mac apps like Claude in Chrome does a browser: "write an email to Ola about Friday in Outlook", "make a new folder on the Desktop called invoices", "open System Settings and show me the display settings". It reads the window's controls through Accessibility, clicks, fills fields and types, and leaves sends to you: anything that sends, deletes, pays or submits needs a yes (with a read-back of what's filled in). It never types into password fields. Press Esc or Right Command to stop its mid-way.
 
@@ -238,6 +238,7 @@ In the default hands-free mode the mic stays on and Orbit only answers when you 
 | `run_shortcut` | "run the shortcut Focus Mode" | `shortcuts run`, name must exist |
 | `get_time_or_date` | "what time is it" | Python `datetime` |
 | `get_battery` | "how much battery is left" | `pmset -g batt` |
+| `location` | "where am I" | Location Services, asked by Orbit.app itself (`Orbit --locate`), place name from reverse geocoding |
 | `set_timer` | "timer for 10 minutes for the pasta" | Spoken alert plus a notification |
 
 **Adding abilities without code:** build a Shortcut in the Shortcuts app (for example "Start Focus", "Text Mom I'm late") and say "run the shortcut Start Focus".

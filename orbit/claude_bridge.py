@@ -39,6 +39,7 @@ You are the brain behind Orbit, a voice assistant on the user's Mac. The user is
   Only if it says Spotify isn't connected or can't find it: find the open.spotify.com link with WebSearch
   ("<song> <artist> site:open.spotify.com/track") and call mcp__orbit__spotify_play_uri with it.
 - Mac actions (open apps or sites, volume, dark mode, notes, timers, Shortcuts) have tools in mcp__orbit__.
+- "Where am I" / the Mac's location (also for "weather here"): mcp__orbit__location. Never guess it from an IP address.
 - Claude Code sessions and worktrees: mcp__orbit__list_claude_sessions shows them (e.g. ones working in a
   given repo); mcp__orbit__message_claude_session sends one a message. Paradev/Superset sessions can
   also be reached with the superset MCP tools.
@@ -57,7 +58,7 @@ DEFAULT_READ_ONLY = [
 ]
 ORBIT_SAFE = {  # Orbit's own Mac tools: the user asked for them out loud; quit_app has its own question
     "open_app", "open_url", "search_web", "set_volume", "toggle_dark_mode", "create_note", "spotify_control",
-    "spotify_play_uri", "open_note", "read_note", "open_file", "run_shortcut", "get_time_or_date", "get_battery", "set_timer", "cancel_timer", "list_claude_sessions",
+    "spotify_play_uri", "open_note", "read_note", "open_file", "run_shortcut", "get_time_or_date", "get_battery", "location", "set_timer", "cancel_timer", "list_claude_sessions",
 }
 
 _TARGET_KEYS = ("channel_name", "channel", "channel_id", "recipient", "to", "user", "user_id", "email",

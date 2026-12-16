@@ -18,7 +18,7 @@ FRIENDLY = [  # tool name pattern -> what the status line says while the guard w
     (r"reminder", "Checking your reminders…"), (r"mail|gmail", "Checking your mail…"),
     (r"slack", "Looking in Slack…"), (r"linear", "Looking in Linear…"), (r"weather", "Checking the weather…"),
     (r"WebSearch|search_web|fetch", "Looking it up…"), (r"screenshot", "Looking at your screen…"),
-    (r"mac_context", "Looking at what's on your Mac…"), (r"timer", "Setting the timer…"),
+    (r"mac_context", "Looking at what's on your Mac…"), (r"^location$", "Finding where your Mac is…"), (r"timer", "Setting the timer…"),
     (r"volume|brightness", "Adjusting your Mac…"), (r"remember|add_rule|add_word", "Noting that…"), (r"forget_learned|undo_learning", "Forgetting that…"),
     (r"learning_report", "Looking at how I'm doing…"), (r"tidy_learning", "Tidying what I learned…"),
     (r"^Read$|Grep|Glob", "Reading…"), (r"^Bash$", "Running a command…"),

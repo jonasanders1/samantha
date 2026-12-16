@@ -23,7 +23,7 @@ def fake_apps(monkeypatch):
 
 
 def test_tool_count_and_schema():
-    assert 8 <= len(TOOLS) <= 20  # open_note/open_file/spotify_playlist, read_note/edit_note added for the guard
+    assert 8 <= len(TOOLS) <= 21  # open_note/open_file/spotify_playlist, read_note/edit_note added for the guard; location
     for s in schemas():
         fn = s["function"]
         assert fn["description"] and "Example" in fn["description"]

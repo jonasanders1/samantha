@@ -25,7 +25,7 @@ AGENT_DIR = ROOT / "agent"
 # Orbit's own tools that just do what was asked out loud (or only look things up).
 ORBIT_AUTO = {
     "open_app", "open_url", "search_web", "set_volume", "toggle_dark_mode", "create_note", "spotify_control",
-    "spotify_play_uri", "open_note", "open_file", "run_shortcut", "get_time_or_date", "get_battery", "set_timer", "cancel_timer", "list_claude_sessions",
+    "spotify_play_uri", "open_note", "open_file", "run_shortcut", "get_time_or_date", "get_battery", "location", "set_timer", "cancel_timer", "list_claude_sessions",
     "start_task", "rename_task", "list_tasks", "task_status", "cancel_task", "message_task", "mac_context", "screenshot",
     "remember", "forget_learned", "add_word", "learn", "learning_report", "undo_learning", "tidy_learning", "permissions", "remote_workers", "transit", "fiken", "bring", "archive_merged_worktree", "read_note", "quit_app", "edit_note", "garmin",
     "imap_mail_find_person", "imap_mail_recent", "imap_mail_draft", "mac_calendar_events",  # reading the IMAP mail and saving drafts
