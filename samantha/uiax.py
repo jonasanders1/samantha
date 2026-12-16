@@ -13,6 +13,9 @@ Two ways to work (set_mode, the menu, or "show me" / "do it in the background" b
     to that app alone (CGEventPostToPid). The app is never brought forward and the mouse never moves, so the user
     keeps working. Where an app won't take that, the step brings it forward and says so (take_notes()).
   - watch: the app comes to the front and a marker shows each click, like a person working.
+  - guide: she only shows (guide.py, guide_overlay.py): every step that would click, type, press keys, use a menu,
+    scroll or draw is refused here (GuideOnly), whatever the prompt says. guide_request() turns it on for one
+    request's steps ("how do I...", "show me where...", "guide me") without changing the mode.
 Whenever she drives the real mouse and keyboard (watch mode, or a background step that had to come forward), the
 user touching either pauses her (a listen-only event tap; her own events carry a tag).
 """
@@ -94,12 +97,18 @@ def _check_abort() -> None:
     if now < _abort_until[0]:
         _last_action[0] = now
         raise Stopped(_stop_msg[0])
-    if not background():
+    if _mode[0] == "watch" and not guiding():  # guide mode never drives the mouse or keyboard
         _drive(now)
     if now < _drive_until[0] and _touched[0] > _since[0]:
         _since[0] = now  # one pause per touch
         _last_action[0] = now
         _stop(PAUSED, 3.0)
+        try:
+            from . import companion
+
+            companion.set_state("paused", "You took over")
+        except Exception:
+            pass
         raise Stopped(PAUSED)
     _last_action[0] = now
 
@@ -128,7 +137,7 @@ def stop_key(esc: bool) -> bool:
 
 
 # -- background or watch ------------------------------------------------------------------------------------------
-MODES = ("background", "watch")
+MODES = ("background", "watch", "guide")
 _mode = ["background"]
 MAGIC = 0x53414D41      # "SAMA" in kCGEventSourceUserData: Samantha's own events (the touch watch skips them)
 _notes: list[str] = []
@@ -141,14 +150,56 @@ _tap: list = []
 
 def set_mode(m: str) -> str:
     m = {"show": "watch", "show me": "watch", "front": "watch", "visible": "watch", "bg": "background",
-         "hidden": "background", "behind": "background"}.get(str(m).lower().strip(), str(m).lower().strip())
+         "hidden": "background", "behind": "background", "guide me": "guide", "just show me": "guide",
+         "point": "guide"}.get(str(m).lower().strip(), str(m).lower().strip())
     if m not in MODES:
-        return f"Unknown mode {m!r}: background or watch."
+        return f"Unknown mode {m!r}: background, watch or guide."
     _mode[0] = m
     if m == "watch":
         _start_touch_watch()
-    return ("Watch mode: apps come to the front and a marker shows each click." if m == "watch" else
-            "Background mode: I work in apps without bringing them forward or moving the mouse.")
+    return {"watch": "Watch mode: apps come to the front and a marker shows each click.",
+            "guide": "Guide mode: I show where things are on screen and don't click or type anything.",
+            }.get(m, "Background mode: I work in apps without bringing them forward or moving the mouse.")
+
+
+GUIDE_REFUSED = ("Guide mode: I only show where things are; I don't click, type, press keys, use menus or scroll. "
+                 "Point at it with ui_guide and tell the user what to do.")
+_tl = threading.local()
+REQUEST_GUIDE = [False]  # the request being answered is a guide request (set by the assistant per request)
+
+
+class GuideOnly(RuntimeError):
+    """An acting step in Guide mode."""
+
+    def __init__(self, msg: str = GUIDE_REFUSED):
+        super().__init__(msg)
+
+
+def guiding() -> bool:
+    """Guide mode is on (the menu), or this thread is doing a guide request's steps."""
+    return _mode[0] == "guide" or bool(getattr(_tl, "guide", False))
+
+
+class guide_request:
+    """with guide_request(on): this thread's UI steps only show, for one request ("how do I...")."""
+
+    def __init__(self, on: bool = True):
+        self.on = bool(on)
+
+    def __enter__(self):
+        self.before = getattr(_tl, "guide", False)
+        _tl.guide = self.before or self.on
+        return self
+
+    def __exit__(self, *exc):
+        _tl.guide = self.before
+        return False
+
+
+def _no_acting() -> None:
+    """Every step that sends input calls this first: in Guide mode it refuses (enforced here, not in a prompt)."""
+    if guiding():
+        raise GuideOnly()
 
 
 def mode() -> str:
@@ -261,16 +312,38 @@ def _come_forward(app, why: str) -> None:
 
 
 def _show(app, el=None, pt=None) -> None:
-    """Watch mode: bring the app forward and mark where she acts. Background: nothing."""
+    """Show where she acts: the companion flies there (any mode; in background mode it's the only sign, the mouse
+    doesn't move). Watch mode also brings the app forward (and shows the ring when the companion is off)."""
+    if pt is None and el is not None:
+        try:
+            pt = _center(el)
+        except Exception:
+            pt = None
+    if pt is not None:
+        _mark(*pt)
     if background():
         return
     _bring(app)
-    if pt is None and el is not None:
-        pt = _center(el)
-    if pt is not None:
+    if pt is not None and not _companion_on():
         from . import marker
 
         marker.show(*pt)
+
+
+def _companion_on() -> bool:
+    from . import companion
+
+    return companion.ENABLED[0]
+
+
+def _mark(x: float, y: float) -> None:
+    """The companion goes to (x, y), where she is about to act."""
+    try:
+        from . import companion
+
+        companion.work_at(float(x), float(y))
+    except Exception:
+        pass
 
 
 # -- AX basics ------------------------------------------------------------------------------------------------
@@ -776,6 +849,7 @@ def _center(el) -> tuple[float, float] | None:
 
 
 def _mouse_click(x: float, y: float, double: bool = False) -> None:
+    _no_acting()
     import Quartz as Q
 
     _drive()
@@ -790,6 +864,7 @@ def _mouse_click(x: float, y: float, double: bool = False) -> None:
 
 
 def click(i, double: bool = False) -> str:
+    _no_acting()
     _check_abort()
     it = _item(i)
     app, _ = running_app(it.app)
@@ -810,8 +885,10 @@ def click(i, double: bool = False) -> str:
 
 
 def click_xy(x, y, double: bool = False) -> str:
+    _no_acting()
     _check_abort()
-    if not background():
+    _mark(float(x), float(y))
+    if not background() and not _companion_on():
         from . import marker
 
         marker.show(float(x), float(y))
@@ -920,6 +997,7 @@ def _covered(app, paths) -> str:
 
 
 def _post_mouse(Q, kind, x: float, y: float) -> None:
+    _no_acting()
     e = Q.CGEventCreateMouseEvent(None, kind, Q.CGPointMake(x, y), Q.kCGMouseButtonLeft)
     if kind in (Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp, Q.kCGEventLeftMouseDragged):
         Q.CGEventSetIntegerValueField(e, Q.kCGMouseEventClickState, 1)
@@ -933,6 +1011,7 @@ def draw(app_name: str | None, strokes, i=None, rect=None, speed: float = 1.0) -
     Points are screen points, or fractions 0-1 of control id i (from ui_look) or of rect [x, y, w, h]. Needs the
     real mouse, so in background mode the app comes forward. Esc / the user's touch stops it (the button is
     released first)."""
+    _no_acting()
     import Quartz as Q
 
     _check_abort()
@@ -995,6 +1074,7 @@ def _is_secure(el) -> bool:
 
 
 def focus(i) -> str:
+    _no_acting()
     it = _item(i)
     app, _ = running_app(it.app)
     _activate(app)
@@ -1136,6 +1216,7 @@ def _app_of(el):
 def fill(app_name: str | None, field: str, text: str) -> str:
     """Fill the field called `field` (To, Subject, Message body, or its label) with text: find it by name, put the
     cursor in it and check that, type, then read it back. Addresses become recipient chips one by one."""
+    _no_acting()
     _check_abort()
     app, real = running_app(app_name)
     if app is None:
@@ -1207,6 +1288,7 @@ def set_value(i, text: str) -> str:
     Typing goes through the app's own input handling, so the app saves it. Setting AXValue directly can change
     what's shown without the app noticing (Outlook then saved a draft with "No subject"): that's only the fallback.
     """
+    _no_acting()
     _check_abort()
     it = _item(i)
     if _is_secure(it.el):
@@ -1259,6 +1341,7 @@ def _wait_for_text_focus(timeout: float = 2.0) -> bool:
 
 def type_text(text: str, app_name: str | None = None) -> str:
     """Type at the cursor of the frontmost (or given) app. New lines are Shift+Return, so chat apps don't send."""
+    _no_acting()
     import Quartz as Q
 
     _check_abort()
@@ -1313,6 +1396,7 @@ def _type_background(text: str) -> str:
     """Type into the app she's working in without bringing it forward: insert the text through Accessibility (the
     app's own text input), else send the keys to that app alone. Each way is checked by reading the field back.
     "" means neither worked: the caller brings the app forward and types for real (and says so)."""
+    _no_acting()
     import Quartz as Q
 
     app, name = running_app(None)
@@ -1387,6 +1471,7 @@ def _norm_combo(keys: str) -> str:
 
 
 def _press(mods: list[str], key: str) -> None:
+    _no_acting()
     import Quartz as Q
 
     flags = 0
@@ -1450,6 +1535,7 @@ def _shortcut_background(app, mods: list[str], key: str) -> bool:
 
 def type_keys(keys: str, app_name: str | None = None) -> str:
     """Press a key combination: "cmd+n", "tab", "escape", "shift+cmd+4"."""
+    _no_acting()
     _check_abort()
     if app_name:
         app, _ = running_app(app_name)
@@ -1481,6 +1567,7 @@ def _focus_signature():
 
 def menu(path: str, app_name: str | None = None) -> str:
     """Choose a menu item: "File > New Message" (each level matched by its start, case-insensitive)."""
+    _no_acting()
     _check_abort()
     app, name = running_app(app_name)
     if app is None:
@@ -1528,6 +1615,7 @@ def menu(path: str, app_name: str | None = None) -> str:
 
 def scroll(direction: str = "down", amount: int = 5, i=None, app_name: str | None = None) -> str:
     """Scroll the front window of the app being worked in (or app_name), or over control i."""
+    _no_acting()
     import Quartz as Q
 
     _check_abort()
@@ -1542,6 +1630,7 @@ def scroll(direction: str = "down", amount: int = 5, i=None, app_name: str | Non
                 w = _window(_app_el(app))
                 c = _center(w) if w is not None else None
             if c is not None:
+                _mark(*c)
                 Q.CGEventSetLocation(e, Q.CGPointMake(*c))  # over that spot, without moving the mouse
             Q.CGEventPostToPid(app.processIdentifier(), e)
             return f"Scrolled {direction} (in the background)."

@@ -183,10 +183,17 @@ class SamanthaApp(rumps.App):
         self._meter_stream = None
         mode_now = str(acfg.get("ui_mode") or "background")
         self.ui_mode_item = rumps.MenuItem("Working in apps")
-        for m, title in (("background", "In the background"), ("watch", "Show me (apps come forward)")):
+        for m, title in (("background", "In the background"), ("watch", "Show me (apps come forward)"),
+                         ("guide", "Guide (only point, never click or type)")):
             it = rumps.MenuItem(title, callback=lambda it, v=m: self.set_ui_mode(v))
             it.state = m == mode_now
             self.ui_mode_item.add(it)
+        from . import companion
+
+        companion.ENABLED[0] = bool((self.cfg.get("ui") or {}).get("companion", True))
+        self.companion_item = rumps.MenuItem("Show companion (where she works)", callback=self.toggle_companion)
+        self.companion_item.state = companion.ENABLED[0]
+        self.ui_mode_item.add(self.companion_item)
         self.privacy_item = rumps.MenuItem("Privacy")
         self.secrets_item = rumps.MenuItem("Hide secrets from Claude (keys, passwords, codes)",
                                            callback=lambda it: self.set_flag(it, "hide_secrets"))
@@ -433,8 +440,21 @@ class SamanthaApp(rumps.App):
 
         def tick():
             for it in self.ui_mode_item.values():
-                it.state = it.title.lower().startswith("in the background") == (m == "background")
+                if it.title.startswith("Show companion"):
+                    continue
+                it.state = it.title.lower().startswith({"background": "in the background", "watch": "show me",
+                                                        "guide": "guide"}.get(m, m))
         self.ui(tick)
+
+    def toggle_companion(self, item):
+        """Menu: the small mark that shows what she's doing and where (saved as ui.companion)."""
+        from . import companion
+
+        on = not item.state
+        item.state = on
+        companion.enable(on)
+        config_mod.save_value("ui", "companion", "true" if on else "false")
+        self.cfg.setdefault("ui", {})["companion"] = on
 
     def _save_personality(self, m: str) -> None:
         config_mod.save_value("agent", "personality", m)
@@ -566,6 +586,10 @@ class SamanthaApp(rumps.App):
         if state == "ready" and getattr(self.trigger, "paused", False):
             state = "paused"
         self.state = state
+        from . import companion
+
+        if (cs := companion.menu_state(state)) is not None:
+            companion.set_state(cs)
         label = LABELS.get(state, state)
         self.ui(lambda: setattr(self.state_item, "title", label))
 

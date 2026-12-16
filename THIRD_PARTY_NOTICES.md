@@ -10,6 +10,11 @@ Parts of Samantha are adapted from Freefall (https://github.com/walidboulanouar/
   `app/Sources/FreefallClient/UI/BuddyViews.swift` (without its countdown).
 - `samantha/acting.py`: one worker at a time on the mouse and keyboard (a file lock), after
   `src/freefall/safety/acting.py` (with a short wait instead of refusing at once).
+- `samantha/guide.py` and `samantha/guide_overlay.py`: Guide mode's drawing grammar (a subset) and placement,
+  after `src/freefall/draw.py`, `app/Sources/FreefallCore/DrawGeometry.swift` and
+  `app/Sources/FreefallClient/UI/DrawLayer.swift`.
+- `samantha/companion.py`: the companion's flight, trail and states, after
+  `app/Sources/FreefallClient/UI/Flight.swift` and `BuddyModel.swift`.
 
 ```
 MIT License

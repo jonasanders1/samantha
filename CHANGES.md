@@ -1,5 +1,20 @@
 # Changes
 
+## Guide mode and the companion (2026-12-16)
+
+- Guide mode: "how do I...", "where is...", "show me where...", "guide me", "just show me" make her answer out
+  loud and point at the spot instead of acting: ui_guide draws boxes, circles, arrows with labels, numbered steps
+  and a short answer card on the controls from ui_look (screen points only as a fallback). Drawings fade after a
+  few seconds unless kept. For that request her own UI steps that act are refused in uiax itself (tasks are not
+  affected); the menu's new "Guide" mode refuses them for everyone until switched back.
+- The companion: a small mark in Samantha's look that shows listening, thinking (by the pointer), working (it
+  flies to the control she acts on, with a short trail; in background mode the only sign of where she works),
+  paused (amber), error (one shake and a few words) and done. Reduce Motion turns off flight, trail and shake.
+  Menu: Working in apps > Show companion (on). It takes the place of the watch-mode ring.
+- `scripts/freefall_ui_samples.py` renders the pill, every guide drawing and every companion state over a made-up
+  window into `samples/ui/freefall/`.
+- After Freefall's drawing and companion code (MIT, see THIRD_PARTY_NOTICES.md).
+
 ## One worker at a time on the mouse and keyboard (2026-12-16)
 
 - Background tasks still run side by side and Samantha stays free to talk, but only one of them drives the Mac's

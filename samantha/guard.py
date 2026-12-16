@@ -122,7 +122,8 @@ Rules (also in CLAUDE.md and the skills):
   ui_key and ui_menu return the window afterwards ("Window now:"), so don't ui_look again after them.
   Two modes (ui_mode): background (default: apps stay behind, the user keeps working) and watch (the app comes to
   the front with a marker on each click). "Show me", "let me watch", "bring me along" -> ui_mode("watch") first;
-  "do it in the background", "don't show me" -> ui_mode("background"). A result with "Note: ... had to come to
+  "do it in the background", "don't show me" -> ui_mode("background"). "How do I...", "where is...", "show me
+  where...", "guide me": show, don't do: ui_guide (box/arrow/step on ui_look ids, a short card) and say it. A result with "Note: ... had to come to
   the front" means that app needed the front: tell the user in a few words. "Paused: the user took the mouse"
   means stop and ask if they want you to carry on.
   Forms and emails: fill each field by its name with ui_fill ("To", "Subject", "Message body"); it checks the

@@ -310,7 +310,8 @@ You are Samantha's hands: you operate Mac apps for her through the mcp__samantha
 HANDS_TOOLS = ["mcp__samantha__ui_open", "mcp__samantha__ui_look", "mcp__samantha__ui_do", "mcp__samantha__ui_fill",
                "mcp__samantha__ui_click", "mcp__samantha__ui_set", "mcp__samantha__ui_focus", "mcp__samantha__ui_type",
                "mcp__samantha__ui_key", "mcp__samantha__ui_menu", "mcp__samantha__ui_scroll",
-               "mcp__samantha__ui_click_xy", "mcp__samantha__ui_draw", "mcp__samantha__screenshot", "Read"]
+               "mcp__samantha__ui_click_xy", "mcp__samantha__ui_draw", "mcp__samantha__ui_guide",
+               "mcp__samantha__screenshot", "Read"]
 
 
 def hands_agents(cfg: dict) -> dict:
@@ -343,10 +344,15 @@ def ui_tools(who: str = "", wait_s: float | None = None) -> list:
     def locked(fn, *a, **k) -> str:
         waited_for: list[str] = []
         with acting.acting(who, wait, on_wait=waited_for.append, abort=uiax._check_abort) as waited:
-            res = fn(*a, **k)
+            res = guided(fn, *a, **k)
         if waited_for:
             res = f"(Waited {waited:.0f} s: another task was using the screen.)\n" + res
         return res
+
+    def guided(fn, *a, **k) -> str:
+        """The guard's steps for a "how do I..." request only show (uiax refuses acting ones); tasks are untouched."""
+        with uiax.guide_request(not who and uiax.REQUEST_GUIDE[0]):
+            return fn(*a, **k)
 
     async def run(fn, *a, act: bool = False, **k) -> dict:
         if fn in (uiax.type_text, uiax.set_value, uiax.fill, uiax.run_steps):
@@ -354,15 +360,23 @@ def ui_tools(who: str = "", wait_s: float | None = None) -> list:
             if no:
                 return _text(no)
         try:
-            res = await asyncio.to_thread(locked, fn, *a, **k) if act else await asyncio.to_thread(fn, *a, **k)
+            res = await asyncio.to_thread(locked, fn, *a, **k) if act else await asyncio.to_thread(guided, fn, *a, **k)
             note = uiax.take_notes()  # an app that had to come forward: she says so out loud
             return _text(res + (f"\n\nNote: {note}" if note else ""))
         except acting.Busy as e:
+            return _text(str(e))
+        except uiax.GuideOnly as e:
             return _text(str(e))
         except uiax.Stopped as e:
             uiax.take_notes()
             return _text(str(e))
         except Exception as e:  # noqa: BLE001
+            try:
+                from . import companion
+
+                companion.set_state("error", "That step didn't work")
+            except Exception:
+                pass
             return _text(f"Error: {e}")
 
     obj = lambda props, req=(): {"type": "object", "properties": props, "required": list(req)}
@@ -487,10 +501,26 @@ def ui_tools(who: str = "", wait_s: float | None = None) -> list:
         return await then_look(app_name, uiax.draw, app_name, a.get("strokes"), a.get("id"), a.get("rect"),
                                float(a.get("speed") or 1.0))
 
+    @tool("ui_guide", "Guide mode: show the user where something is instead of doing it ('how do I...', 'where "
+          "is...', 'show me where...', 'guide me'). Draws on screen over the app: shapes is a list of lines like "
+          "'box #3 \"Wi-Fi\"', 'circle #5', 'arrow #7 \"Click here\"', 'step 1 #4 \"Open Settings\"', 'label #3 "
+          "\"text\"', 'card \"Turn it on under Bluetooth.\"', 'clear'. #N is a control id from ui_look (first "
+          "choice); objects {shape, id | control (a control's name) | x, y (screen points from a screenshot, only "
+          "when ui_look has nothing), text, n, keep} work too. Numbered steps for a path through several screens. "
+          "Add keep to leave it until cleared; else it fades after a few seconds. Say the answer out loud too.",
+          {"type": "object", "properties": {"app": S, "shapes": {"type": "array", "items": {
+              "type": ["object", "string"]}}, "add": {"type": "boolean"}}, "required": ["shapes"]})
+    async def ui_guide(a):
+        from . import guide
+
+        return await run(guide.draw, a.get("shapes") or [], a.get("app") or None, not a.get("add"))
+
     @tool("ui_mode", "How you work in apps. background (default): apps stay behind, the mouse doesn't move, the "
           "user keeps working. watch: apps come to the front and a marker shows each click so the user can follow. "
-          "Switch when the user says so ('show me', 'let me watch' -> watch; 'do it in the background' -> "
-          "background). No mode: say which is on.", obj({"mode": S}))
+          "guide: you only show where things are (ui_guide) and every click, typing, key, menu and scroll is "
+          "refused. Switch when the user says so ('show me', 'let me watch' -> watch; 'do it in the background' -> "
+          "background; 'guide me from now on', 'only point' -> guide). No mode: say which is on.",
+          obj({"mode": S}))
     async def ui_mode(a):
         m = (a.get("mode") or "").strip()
         if not m:
@@ -506,7 +536,7 @@ def ui_tools(who: str = "", wait_s: float | None = None) -> list:
         return _text(res)
 
     return [ui_open, ui_look, ui_do, ui_fill, ui_click, ui_set, ui_focus, ui_type, ui_key, ui_menu, ui_scroll,
-            ui_click_xy, ui_draw, ui_mode] + layout_tools()
+            ui_click_xy, ui_draw, ui_guide, ui_mode] + layout_tools()
 
 
 def layout_tools() -> list:

@@ -133,6 +133,10 @@ class Assistant:
             self.conv.say(soul.SAID[m])
             self._log(text, "instant", heard_at, None)
             return "instant"
+        from . import guide, uiax
+
+        guiding = guide.is_guide_request(text)
+        uiax.REQUEST_GUIDE[0] = guiding  # "how do I...", "show me where...", "guide me": her UI steps only show
         hit = instant.match(text)
         if hit == "stop":
             self.stop()
@@ -164,7 +168,7 @@ class Assistant:
             if on_done:  # off the agents loop: on_done may wait for speech to finish
                 threading.Thread(target=on_done, args=(res,), daemon=True).start()
 
-        self.guard.submit(text, on_done=done)
+        self.guard.submit(guide.GUARD_NOTE + text if guiding else text, on_done=done)
         return "guard"
 
     def run_ui(self, call) -> str:
@@ -192,6 +196,9 @@ class Assistant:
             with acting.acting("Samantha (instant command)", acting.QUICK_WAIT_S, abort=uiax._check_abort):
                 res = instant.run_ui(call, app)
             note = uiax.take_notes()
+        except uiax.GuideOnly:
+            self.conv.say("I'm only showing things right now, not doing them.")
+            return uiax.GUIDE_REFUSED
         except acting.Busy as e:
             who = e.holder or "Another task"
             self.conv.say(f"{who} is using the screen right now, so I didn't do that. Try again in a moment.")
