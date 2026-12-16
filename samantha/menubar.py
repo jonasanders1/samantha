@@ -113,6 +113,31 @@ def set_login_item(on: bool) -> None:
         _osa(f'tell application "System Events" to delete login item "{LOGIN_NAME}"')
 
 
+def _warm_input_sources() -> None:
+    """Read the keyboard layout (Text Input Sources) here, on the main thread, and hand that to pynput.
+
+    macOS asserts that Text Input Sources are used on the main thread; pynput's key listeners read them on their own
+    thread when they start, which crashed Samantha once the Swift app was her parent process. The layout is read
+    once at start (switching keyboard layouts needs a restart to change what the shortcut keys map to)."""
+    try:
+        import contextlib
+
+        import pynput._util.darwin as pd
+        import pynput.keyboard._darwin as kd
+
+        with pd.keycode_context() as ctx:
+            cached = ctx
+
+        @contextlib.contextmanager
+        def keycode_context():
+            yield cached
+
+        pd.keycode_context = keycode_context
+        kd.keycode_context = keycode_context
+    except Exception as e:  # noqa: BLE001
+        print(f"[keys] couldn't read the keyboard layout: {e!r}", flush=True)
+
+
 class SamanthaApp(rumps.App):
     def __init__(self):
         super().__init__("Samantha", title="", quit_button=None)
@@ -128,6 +153,7 @@ class SamanthaApp(rumps.App):
         self.swift = ui_bridge.available() and ui_bridge.start(
             str((self.cfg.get("ui") or {}).get("engine", "python")).lower())
         uitiming.IMPL[0] = "swift" if self.swift else "python"
+        _warm_input_sources()
         if ui_bridge.available():
             print(f"[ui] drawn by {'Swift' if self.swift else 'Python'}", flush=True)
         if self.cfg["trigger"]["mode"] == "enter":  # no terminal in a menu bar app
