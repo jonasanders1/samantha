@@ -4,8 +4,8 @@
 
 <p align="center">
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20Silicon-121216?style=flat-square&logo=apple&logoColor=white">
-  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-121216?style=flat-square&logo=python&logoColor=a89bff">
-  <img alt="Claude Code" src="https://img.shields.io/badge/brain-Claude%20Code-a89bff?style=flat-square&logo=anthropic&logoColor=16141f&labelColor=121216">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-121216?style=flat-square&logo=python&logoColor=ff7a1a">
+  <img alt="Claude Code" src="https://img.shields.io/badge/brain-Claude%20Code-ff7a1a?style=flat-square&logo=anthropic&logoColor=16141f&labelColor=121216">
   <img alt="MLX" src="https://img.shields.io/badge/speech-MLX%2C%20on%20device-7cc49a?style=flat-square&labelColor=121216">
   <img alt="Tests" src="https://img.shields.io/badge/tests-495%20passing-7cc49a?style=flat-square&labelColor=121216">
 </p>

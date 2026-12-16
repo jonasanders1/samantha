@@ -54,7 +54,7 @@ class SamLiveCard(NSView):
 
 
 class SamLiveBars(NSView):
-    """12 small bars: follow the mic while listening, a slow grey ripple while thinking, a lively violet
+    """12 small bars: follow the mic while listening, a slow grey ripple while thinking, a lively orange
     pattern while speaking."""
 
     def initWithFrame_(self, frame):
@@ -154,7 +154,7 @@ def _tail(text: str, limit: int = MAX_CHARS) -> str:
 
 
 def you_text(state: LiveState, size: float = 17):
-    """Settled words white, the newest words grey, a violet caret while listening. Long text keeps its end."""
+    """Settled words white, the newest words grey, an orange caret while listening. Long text keeps its end."""
     words = state.you.split()
     settled, fresh = words[:state.stable_words], words[state.stable_words:]
     limit = MAX_CHARS if state.mode == "listening" else 220
@@ -372,7 +372,7 @@ class LivePanel:
         self.hint.sizeToFit()
         hw = self.hint.frame().size.width
         self.hint.setFrame_(NSMakeRect(EDGE + W - PAD_X - hw, y + 5, hw, 16))
-        if typing:  # still: low violet bars, like a mic that's waiting
+        if typing:  # still: low orange bars, like a mic that's waiting
             self.bars.mode, self.bars.history = "listening", [0.0] * 12
             self.bars.setNeedsDisplay_(True)
         elif s.mode not in ("listening", "hidden"):

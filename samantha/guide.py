@@ -17,7 +17,7 @@ https://github.com/walidboulanouar/freefall, MIT License, Copyright (c) 2026 Fre
 
 #N is a control from the last ui_look (its frame is read when it is drawn): always the first choice. X Y are
 screen points (from a screenshot) only when the controls list has nothing for it. Options after the rest:
-`keep` (stays until cleared, else it fades after a few seconds), `color=red|orange|yellow|green|blue|violet|pink`.
+`keep` (stays until cleared, else it fades after a few seconds), `color=red|orange|yellow|green|blue|violet|pink` (default: the accent).
 
 Everything here is pure (parsing and geometry, tested); guide_overlay.py draws it. Coordinates are Accessibility
 points: origin top-left of the main screen, y down.
@@ -29,12 +29,14 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from . import brand as _brand
+
 SHAPES = {"box", "circle", "arrow", "step", "label", "card", "clear"}
 ALIASES = {"highlight": "box", "rect": "box", "rectangle": "box", "point": "arrow", "pointer": "arrow",
            "badge": "step", "callout": "card", "answer": "card", "oval": "circle", "ring": "circle"}
-COLORS = {"violet": "#a89bff", "purple": "#a89bff", "red": "#e5847a", "orange": "#f0a77e", "yellow": "#f2d06b",
-          "green": "#7cc49a", "blue": "#7fb0f2", "pink": "#f29bd1", "white": "#ffffff"}
-DEFAULT_COLOR = "violet"
+COLORS = {"accent": _brand.COLORS["accent"], "violet": "#a89bff", "purple": "#a89bff", "red": "#e5847a",
+          "orange": "#f0a77e", "yellow": "#f2d06b", "green": "#7cc49a", "blue": "#7fb0f2", "pink": "#f29bd1", "white": "#ffffff"}
+DEFAULT_COLOR = "accent"
 MAX_LABEL = 80
 MAX_CARD = 400
 MAX_SHAPES = 24

@@ -6,6 +6,8 @@ from __future__ import annotations
 import html
 import re
 
+from . import brand as _brand
+
 URL = re.compile(r"(?<![\"'=(>])(https?://[^\s<>)\]]+[^\s<>)\].,;:!?'\"])")
 
 
@@ -95,13 +97,14 @@ h4 { color: #a29e97; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em
      margin: 10px 0 4px 0; }
 ul, ol { margin: 0 0 6px 0; padding-left: 18px; }
 li { margin: 0 0 3px 0; }
-a { color: #a89bff; text-decoration: none; }
-code { font-family: 'SF Mono', Menlo; font-size: 12px; color: #d6d2ff; }
+a { color: ACCENT; text-decoration: none; }
+code { font-family: 'SF Mono', Menlo; font-size: 12px; color: CODE; }
 table { border-collapse: collapse; margin: 4px 0 8px 0; }
 th { color: #a29e97; font-weight: 600; font-size: 12px; text-align: left; padding: 3px 10px 3px 0;
      border-bottom: 1px solid #2d2c34; }
 td { padding: 3px 10px 3px 0; border-bottom: 1px solid #26252b; }
 """
+CSS = CSS.replace("ACCENT", _brand.COLORS["accent"]).replace("CODE", _brand.COLORS["code"])  # the brand's, one place
 
 
 def attributed(md: str):

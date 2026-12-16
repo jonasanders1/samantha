@@ -9,7 +9,7 @@ NAME = "Samantha"
 COLORS = {
     "bg": "#121216", "card": "#1d1d22", "border": "#2d2c34", "strip": "#26252b",
     "text": "#ffffff", "text2": "#f2f0ec", "secondary": "#c9c5be", "secondary2": "#b9b5ae", "hint": "#a29e97",
-    "code_bg": "#15151a", "code": "#d6d2ff", "accent": "#a89bff", "on_accent": "#16141f",
+    "code_bg": "#15151a", "code": "#ffc9a0", "accent": "#ff7a1a", "on_accent": "#16141f",
     "waiting": "#f0a77e", "done": "#7cc49a", "idle": "#6b6873", "button_border": "#3a3942", "button_text": "#e6e3dd",
     "failed": "#e5847a",
 }
@@ -77,7 +77,7 @@ def draw_bars(size: float, fill, heights=None, inset: float = 0.0) -> None:
 
 
 def logo_image(size: float = 28, tile: bool = True):
-    """The logo as an NSImage: violet bars, optionally on the dark rounded tile."""
+    """The logo as an NSImage: orange bars, optionally on the dark rounded tile."""
     from AppKit import NSBezierPath, NSImage, NSMakeRect, NSMakeSize
 
     img = NSImage.alloc().initWithSize_(NSMakeSize(size, size))
@@ -157,7 +157,7 @@ def write_png(img, path: Path, px: int) -> None:
 
 
 def write_icns(out: Path) -> Path:
-    """App icon (violet bars on the dark tile) at every size macOS uses."""
+    """App icon (orange bars on the dark tile) at every size macOS uses."""
     import subprocess
     import tempfile
 

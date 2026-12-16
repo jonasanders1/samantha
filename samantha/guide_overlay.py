@@ -4,7 +4,7 @@ One click-through, non-activating panel over all screens; it never takes a click
 by guide.py (Accessibility points, y down). Each fades after a few seconds unless it was drawn with `keep`; clear()
 removes all. AppKit only on the main thread: show()/clear() hand the work to it, like marker.py.
 
-Every label and the card start with Samantha's mark (the violet dot), so nothing drawn passes for the system's
+Every label and the card start with Samantha's mark (the accent dot), so nothing drawn passes for the system's
 or another app's text (an idea from Freefall's DrawLayer.swift, MIT License, Copyright (c) 2026 Freefall
 contributors).
 """

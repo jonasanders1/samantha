@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from datetime import date
 
+from . import brand as _brand
+
 # -- plain Python -----------------------------------------------------------------------------------------
 _ROW = re.compile(r"^\s*\|.*\|\s*$")
 _SEP = re.compile(r"^\s*\|?\s*:?-{2,}")
@@ -110,7 +112,7 @@ def _flipped_class():
     return _FLIPPED[0]
 
 
-STAGE_SHADES = ["#6b5fd6", "#a89bff", "#d4ccff", "#4a4752"]  # deep, light, REM, awake: shades of the accent
+STAGE_SHADES = ["#c4560b", _brand.COLORS["accent"], "#ffd3b0", "#4a4752"]  # deep, light, REM, awake: shades of the accent
 
 
 def _minutes(v: str) -> float:
