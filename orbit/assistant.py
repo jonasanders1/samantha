@@ -157,6 +157,9 @@ class Assistant:
             return "instant"
         if self.guard.busy:
             self.guard.cancel()  # a new request replaces the one being answered
+        from . import guide_overlay
+
+        guide_overlay.clear()  # what was pointed at belongs to the last request (it draws again if still needed)
 
         def done(res):
             print(f"   {DIM}[guard {res.seconds:.1f}s | first sentence "
@@ -613,6 +616,9 @@ def _push_loop(cfg, orbit, conv, listener, speaker, trigger, status, listen_answ
         if q is not None and not q.done.is_set():
             conv.resolve(q, "")
         live.cancel()
+        from . import guide_overlay
+
+        guide_overlay.clear()  # kept drawings too: Esc means "enough"
         status("ready")
         print(f"   {DIM}[stopped: {why}]{RESET}", flush=True)
         transcript.note(f"stopped ({why})")

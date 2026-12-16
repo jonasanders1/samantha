@@ -90,3 +90,4 @@ def test_background_runs_are_refused_in_the_conversation_only(who, ok):
     assert allowed is ok
     if not ok:
         assert "start_task" in why
+

@@ -17,7 +17,7 @@ https://github.com/walidboulanouar/freefall, MIT License, Copyright (c) 2026 Fre
 
 #N is a control from the last ui_look (its frame is read when it is drawn): always the first choice. X Y are
 screen points (from a screenshot) only when the controls list has nothing for it. Options after the rest:
-`keep` (stays until cleared, else it fades after a few seconds), `color=red|orange|yellow|green|blue|violet|pink` (default: the accent).
+`keep` (stays until your next request, Esc, or 90 s; else it fades after a few seconds), `color=red|orange|yellow|green|blue|violet|pink` (default: the accent).
 
 Everything here is pure (parsing and geometry, tested); guide_overlay.py draws it. Coordinates are Accessibility
 points: origin top-left of the main screen, y down.
@@ -41,6 +41,7 @@ MAX_LABEL = 80
 MAX_CARD = 400
 MAX_SHAPES = 24
 FADE_S = 6.0          # a drawing without keep fades after this
+KEEP_S = 90.0         # a kept drawing goes after this at the latest (or at the next request, or Esc)
 PAD = 6.0             # around a control's frame
 REACH = 90.0          # an arrow's length outside its target
 STEP_R = 13.0         # a step badge's radius

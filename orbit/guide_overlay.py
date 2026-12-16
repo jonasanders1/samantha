@@ -290,9 +290,22 @@ def _as_dict(p) -> dict:
     return asdict(p)
 
 
+_shown = [0]  # drawings sent so far: a kept drawing's timer only clears if nothing newer came
+
+
 def show(placed, replace: bool = True) -> None:
-    """Draw placed shapes (guide.Placed) from any thread; replace drops what was drawn before."""
+    """Draw placed shapes (guide.Placed) from any thread; replace drops what was drawn before.
+    A kept drawing stays until cleared (next request, Esc, or ui_guide clear), at most guide.KEEP_S seconds."""
     from . import ui_bridge
+
+    _shown[0] += 1
+    if any(getattr(p, "keep", False) for p in placed):
+        import threading
+
+        n = _shown[0]
+        t = threading.Timer(guide.KEEP_S, lambda: _shown[0] == n and clear())
+        t.daemon = True
+        t.start()
 
     if ui_bridge.active():  # the Swift UI draws them (scripts/app/ui/Overlays.swift)
         ui_bridge.send({"t": "guide", "items": [_as_dict(p) for p in placed], "replace": replace,
