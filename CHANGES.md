@@ -1,5 +1,17 @@
 # Changes
 
+## Live view (2026-12-16)
+
+- "Put my name above my head", "show how many fingers I hold up", "put a hat on me": Orbit opens its own small
+  always-on-top camera window (mirrored like a selfie) and draws what was asked so it follows your face and hands
+  in real time. The model composes it from a small spec (text with live variables and conditions, props, shapes,
+  anchors such as face_top or right_hand), so new combinations need no code; bad specs come back as a list of
+  exact errors. Tools: live_view, live_view_update (by id), live_view_stop, live_view_state (numbers only).
+- On-device Apple Vision (hand pose and face rectangles) at 15 fps on 640x480 frames; finger counts are
+  smoothed so they don't flicker. Frames never leave the Mac and are never written anywhere.
+- The camera is only on while the window shows: Esc, "stop the live view", the window's close button, two
+  minutes with nobody in the picture, 30 minutes without a change, or quitting Orbit turn it off.
+
 ## Samantha is now Orbit (2026-12-16)
 
 - New name everywhere: the `orbit` package (`python -m orbit`), Orbit.app with bundle id `local.orbit.assistant`

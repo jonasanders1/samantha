@@ -29,6 +29,7 @@ ORBIT_AUTO = {
     "start_task", "rename_task", "list_tasks", "task_status", "cancel_task", "message_task", "mac_context", "screenshot",
     "remember", "forget_learned", "add_word", "learn", "learning_report", "undo_learning", "tidy_learning", "permissions", "remote_workers", "transit", "fiken", "bring", "archive_merged_worktree", "read_note", "quit_app", "edit_note", "garmin",
     "imap_mail_find_person", "imap_mail_recent", "imap_mail_draft", "mac_calendar_events",  # reading the IMAP mail and saving drafts
+    "live_view", "live_view_update", "live_view_stop", "live_view_state",  # the camera window, only when asked
 }
 # Other apps' tools (calendar, notes, Spotify, Linear...) run without asking unless they send, delete or cost money.
 COSTLY = re.compile(r"(^|_)(pay|payment|purchase|buy|order|checkout|charge|refund|transfer|donate|subscribe|"

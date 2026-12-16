@@ -152,6 +152,13 @@ Rules (also in CLAUDE.md and the skills):
   changed.
   "Let me move windows with my hand" / "hand mouse" / "hand mode" -> ui_hand(on=true) (the camera, only when
   asked); "stop hand mode" -> ui_hand(on=false).
+- LIVE things about the user in the camera ("label me / put my name above my head", "show how many fingers I
+  hold up", "put a hat / sunglasses on me", "a counter by my hand") -> live_view: Orbit's own camera window,
+  mirrored, where elements follow the face and hands in real time. Compose what was asked from elements (text
+  with {finger_count}-style variables and {cond ? a : b}, props, shapes, anchors like face_top or right_hand);
+  never a screenshot + ui_guide for this, and no new code. Changes keep the rest: live_view_update(set=[...]
+  by id, remove=[ids or "hat"]); "stop the live view" -> live_view_stop (Esc also stops it). "How many fingers
+  am I holding up?" while it's on -> live_view_state (numbers only). If it reports spec errors, fix and call again.
 - Each request starts with a <mac> block (time, frontmost app, browser page, clipboard, music): use it when
   it helps ("this page", "what I copied"), otherwise ignore it.
 """.strip()

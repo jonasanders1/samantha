@@ -599,6 +599,9 @@ def _push_loop(cfg, orbit, conv, listener, speaker, trigger, status, listen_answ
     def interrupt(why: str, everything: bool = False) -> bool:
         """Stop it now: speech, the answer being worked on, the mic, a follow-up, an open question (= no).
         Background tasks keep running unless everything (Esc held 1 s). False if it wasn't doing anything."""
+        from . import liveview
+
+        viewing = liveview.stop_if_on("Esc")  # Esc always turns the live camera view off
         q = asking[0]
         recording = trigger.state in ("down", "tap", "voice")
         active = bool(speaker.speaking or orbit.busy or recording or q is not None or follow.is_set()
@@ -606,7 +609,7 @@ def _push_loop(cfg, orbit, conv, listener, speaker, trigger, status, listen_answ
         if not active and not everything:
             if live.state.mode != "hidden":
                 live.cancel()  # Esc on a finished answer that is still on screen: put it away
-            return False
+            return viewing
         hushed[0] = time.monotonic()
         esc_stop.set()       # ends listening on after a reply
         current[0] += 1      # whatever answer is still coming must not speak or open the mic
