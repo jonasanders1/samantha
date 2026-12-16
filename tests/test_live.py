@@ -105,3 +105,41 @@ def test_effort_and_tool_follow_the_turn():
     feed.done()
     assert feed.state.tool == ""
     assert tool_label("WebSearch") == "Web search"
+
+
+def test_background_question_after_a_turn_does_not_flash_and_fade():
+    """A background task's yes/no question after the last turn ended: the window must not inherit that turn's
+    old "finished" time (the panel faded it on the next tick), nor show the old request."""
+    f, _ = feed()
+    f.listening()
+    f.heard("check my parcels in the background")
+    f.sentence("I've started that.")
+    f.done()
+    assert f.state.finished
+    f.waiting("The task parcels wants to run a command. Is that okay?")
+    assert f.state.mode == "waiting" and f.state.finished == 0.0
+    assert f.state.you == "" and f.state.reply == []
+    f.resume("Going ahead…")
+    assert f.state.mode == "thinking" and f.state.finished > 0  # lingers, then fades: no turn will end it
+
+
+def test_question_during_a_turn_keeps_the_request():
+    f, _ = feed()
+    f.listening()
+    f.heard("delete the test folder")
+    f.waiting("I want to delete something. Is that okay?")
+    assert f.state.you == "delete the test folder" and f.state.finished == 0.0
+    f.resume("Going ahead…")
+    assert f.state.mode == "thinking" and f.state.finished == 0.0
+
+
+def test_news_after_a_finished_turn_starts_fresh():
+    f, _ = feed()
+    f.listening()
+    f.heard("what's the weather")
+    f.sentence("Sunny.")
+    f.done()
+    f.sentence("Parcels check is done.")
+    assert f.state.you == "" and f.state.reply == ["Parcels check is done."] and f.state.finished == 0.0
+    f.idle()
+    assert f.state.finished > 0

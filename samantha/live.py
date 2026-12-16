@@ -120,28 +120,34 @@ class LiveFeed:
         if not text.strip():
             return
         s = self.state
-        if s.mode in ("thinking", "responding"):
+        if s.mode in ("thinking", "responding") and not s.finished:
             self._set(mode="responding", reply=s.reply + [text.strip()], finished=0.0)
-        elif s.mode in ("hidden", "done"):
+        elif s.mode in ("hidden", "done") or s.finished:  # news after the turn ended: not glued onto that turn
             self._set(mode="responding", you="", reply=[text.strip()], finished=0.0)
         elif s.mode == "waiting":
             pass  # the question card shows it
 
     def waiting(self, question: str) -> None:
-        """She needs a yes or no (the confirm card has the details). Your request stays on screen."""
-        if self.state.mode != "listening":
-            self._saved = (self.state.you, self.state.reply)
-        you, reply = getattr(self, "_saved", (self.state.you, []))
-        self._set(mode="waiting", you=you, stable_words=len(you.split()), status=question, reply=reply)
+        """She needs a yes or no (the confirm card has the details). Your request stays on screen.
+        A question from a background task while no turn is going shows on its own, not under the last request."""
+        s = self.state
+        if s.mode not in ("listening", "waiting"):
+            in_turn = s.mode in ("thinking", "responding") and not s.finished
+            self._saved = (s.you, s.reply) if in_turn else ("", [])
+            self._in_turn = in_turn
+        you, reply = getattr(self, "_saved", (s.you, []))
+        # finished=0: a stale "finished" from the last turn made the window fade on the next tick (it flashed
+        # up for a split second during background tasks' questions).
+        self._set(mode="waiting", you=you, stable_words=len(you.split()), status=question, reply=reply,
+                  finished=0.0)
 
     def resume(self, status: str) -> None:
-        """The question was answered: back to your request. status "" = she said no / won't do it."""
+        """The question was answered: back to your request. status "" = she said no / won't do it.
+        After a background task's question nothing else ends the turn, so the window lingers and fades."""
         you, reply = getattr(self, "_saved", (self.state.you, []))
         self._saved = (you, reply)
-        if status:
-            self._set(mode="thinking", you=you, stable_words=len(you.split()), status=status, reply=[])
-        else:
-            self._set(mode="thinking", you=you, stable_words=len(you.split()), status="", reply=[])
+        end = 0.0 if getattr(self, "_in_turn", True) else time.time()
+        self._set(mode="thinking", you=you, stable_words=len(you.split()), status=status, reply=[], finished=end)
 
     def done(self) -> None:
         """She finished: keep the window 6 s, then fade (the panel decides, hover keeps it)."""
