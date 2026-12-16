@@ -105,7 +105,7 @@ class LiveState:
     effort: str = "easy"            # easy | normal | hard (from steps): the bars and menu bar icon speed up
     reply: list[str] = field(default_factory=list)
     started: float = 0.0            # when listening began (the timer)
-    finished: float = 0.0           # when it finished talking (fade out 6 s later)
+    finished: float = 0.0           # when it finished talking (fades 90 s later unless you act first)
     seq: int = 0                    # bumps on every change
 
 
@@ -179,7 +179,8 @@ class LiveFeed:
         self._set(mode="thinking", you=you, stable_words=len(you.split()), status=status, reply=[], finished=end)
 
     def done(self) -> None:
-        """It finished: keep the window 6 s, then fade (the panel decides, hover keeps it)."""
+        """It finished: the answer stays (90 s, or until a new request or Esc), then fades (the panel decides,
+        hover keeps it)."""
         s = self.state
         if s.mode in ("responding", "thinking", "waiting"):
             self._set(mode="responding" if s.reply else "hidden", finished=time.time(), tool="")

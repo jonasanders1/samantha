@@ -10,7 +10,7 @@ private let PAD_TOP: CGFloat = 18
 private let PAD_BOTTOM: CGFloat = 14
 private let EDGE: CGFloat = 18
 private let TEXT_W = W - 2 * PAD_X
-private let LINGER: Double = 6
+private let LINGER: Double = 90  // a finished answer stays this long (or until you act: a new request, Esc)
 private let YOU_SIZE: CGFloat = 15
 private let YOU_LINE_H: CGFloat = 20
 

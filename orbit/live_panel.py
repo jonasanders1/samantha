@@ -25,7 +25,7 @@ W = 520
 PAD_X, PAD_TOP, PAD_BOTTOM = 20, 18, 14
 EDGE = 18           # transparent margin around the card (shadow)
 TEXT_W = W - 2 * PAD_X
-LINGER_S = 6.0
+LINGER_S = 90.0  # a finished answer stays this long (or until you act: a new request, Esc)
 MAX_CHARS = 280     # ~6 lines: older words scroll off the top
 # The "You" line, spoken or typed, in every state: one size and line height, so nothing jumps when you switch
 # between talking and typing, or when what you said is sent.

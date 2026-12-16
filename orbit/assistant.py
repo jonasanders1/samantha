@@ -604,6 +604,8 @@ def _push_loop(cfg, orbit, conv, listener, speaker, trigger, status, listen_answ
         active = bool(speaker.speaking or orbit.busy or recording or q is not None or follow.is_set()
                       or listening_on.is_set())
         if not active and not everything:
+            if live.state.mode != "hidden":
+                live.cancel()  # Esc on a finished answer that is still on screen: put it away
             return False
         hushed[0] = time.monotonic()
         esc_stop.set()       # ends listening on after a reply

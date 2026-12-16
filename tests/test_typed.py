@@ -65,7 +65,7 @@ def test_type_shortcut_opens_the_box_and_isnt_a_recording():
     assert opened == [1]
 
 
-def _loop(presses, handled, ask=None, answers=None, learned=None, monkeypatch=None):
+def _loop(presses, handled, ask=None, answers=None, learned=None, monkeypatch=None, live=None, reply=None):
     """Run assistant._push_loop with fakes; typed text is put in the inbox by the fake trigger."""
     import threading
     import time
@@ -88,6 +88,9 @@ def _loop(presses, handled, ask=None, answers=None, learned=None, monkeypatch=No
                 raise KeyboardInterrupt
             if isinstance(step, str):
                 typed.submit(step)
+                return False
+            if callable(step):  # something happens while it waits (a key, a look at the screen)
+                step(self)
                 return False
             return step
 
@@ -123,6 +126,8 @@ def _loop(presses, handled, ask=None, answers=None, learned=None, monkeypatch=No
 
         def handle(self, text, heard_at=None, on_done=None):
             handled.append(text)
+            if reply and live is not None:
+                live.sentence(reply)
             if ask:
                 threading.Thread(target=lambda: answers.append(conv.ask(ask, timeout=5)), daemon=True).start()
                 time.sleep(0.2)
@@ -135,7 +140,7 @@ def _loop(presses, handled, ask=None, answers=None, learned=None, monkeypatch=No
     monkeypatch.setattr("orbit.vocabulary.add", lambda w, h="": learned.append((w, h)) if learned is not None else None)
     conv = Conversation(speak=lambda t: None)
     A._push_loop({"trigger": {"voice_answer_s": 0}}, J(), conv, Lst(), Spk(), Trig(), lambda s: None,
-                 lambda: "", 0)
+                 lambda: "", 0, live=live)
 
 
 def test_typed_text_is_a_request_and_teaches_a_misheard_name(monkeypatch):
@@ -153,3 +158,23 @@ def test_typed_yes_answers_her_question(monkeypatch):
     time.sleep(0.3)
     assert handled == ["Send the invoice to Acme"]
     assert answers == [True]
+
+
+def test_a_typed_answer_stays_on_screen_until_esc(monkeypatch):
+    """The answer to a typed request stays in the live window (not the request alone, not gone) until you
+    act on it: Esc on the idle loop puts it away."""
+    import time
+
+    from orbit.live import LiveFeed
+
+    live, seen, handled = LiveFeed(), [], []
+
+    def look(_trig):
+        time.sleep(0.2)  # the turn's done() runs on its own thread
+        seen.append((live.state.mode, live.state.you, list(live.state.reply), bool(live.state.finished)))
+
+    _loop(["What time is it in Tokyo?", look, look, lambda t: t.on_escape(False), look, KeyboardInterrupt],
+          handled, monkeypatch=monkeypatch, live=live, reply="It's 3 in the morning in Tokyo.")
+    answer = ("responding", "What time is it in Tokyo?", ["It's 3 in the morning in Tokyo."], True)
+    assert seen[:2] == [answer, answer]
+    assert seen[2][0] == "hidden"
