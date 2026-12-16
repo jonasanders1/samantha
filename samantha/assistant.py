@@ -138,6 +138,11 @@ class Assistant:
             self.stop()
             self._log(text, "stop", heard_at, None)
             return "stop"
+        if isinstance(hit, instant.UiCall):  # a step in the app in front: off this thread, it may ask first
+            threading.Thread(target=self.run_ui, args=(hit,), daemon=True, name="instant-ui").start()
+            print(f"   {DIM}-> {hit.tool}({hit.args}){RESET}")
+            self._log(text, "instant", heard_at, None)
+            return "instant"
         if isinstance(hit, ToolCall):
             res = dispatch(hit, confirmed=True)
             key = hit.name + (f":{hit.arguments.get('action')}" if "action" in hit.arguments else "")
@@ -161,6 +166,40 @@ class Assistant:
 
         self.guard.submit(text, on_done=done)
         return "guard"
+
+    def run_ui(self, call) -> str:
+        """An instant step in the app in front, through the same risk gate as Claude's ui_ tools: a step that
+        sends, deletes or pays is asked out loud (and on screen) first, every time."""
+        from . import uiax
+        from .agent_core import ui_ask
+
+        app = None
+        if call.tool != "ui_open":
+            try:
+                app = uiax.frontmost()[1]
+            except Exception:
+                app = None
+        args = dict(call.args, app=app) if app and call.tool in ("ui_key", "ui_type") else dict(call.args)
+        if macos.DRY_RUN:
+            print(f"   {DIM}-> dry run: {call.tool} not done{RESET}", flush=True)
+            return "Dry run: nothing done."
+        try:
+            ask = ui_ask(call.tool, args)
+            if ask and not self.conv.ask(ask):
+                return "The user said no."
+            res = instant.run_ui(call, app)
+            note = uiax.take_notes()
+        except uiax.Stopped as e:
+            uiax.take_notes()
+            return str(e)
+        except Exception as e:  # noqa: BLE001
+            res, note = f"Error: {e}", ""
+        print(f"   {DIM}-> {res}{RESET}", flush=True)
+        if uiax.FAILED.search(res.splitlines()[0] if res else ""):
+            self.conv.say(res.splitlines()[0])
+        elif note:
+            self.conv.say(re.sub(r"\s*Tell the user that out loud.*$", "", note))
+        return res
 
     def _log(self, text: str, lane: str, heard_at: float, res) -> None:
         try:

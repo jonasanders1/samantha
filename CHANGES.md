@@ -1,5 +1,14 @@
 # Changes
 
+## Instant commands in the app in front (2026-12-16)
+
+- No model for: scroll up/down [N] / a bit / a lot, "again" and "a little more" (the last scroll, or half of it,
+  within 15 s), next/previous tab, zoom in/out, "press cmd+t" / "press return", "type <text>", "open <App>"
+  (only an installed app by that exact name) and "open <domain or URL>". They act in the app in front with the
+  uiax helpers, in the current mode, and go through the same risk gate as the ui_ tools ("press return" in a
+  chat app asks). Anything that reads like a task goes to Claude. Adapted from Freefall (MIT, see
+  THIRD_PARTY_NOTICES.md).
+
 ## Type to Samantha (2026-12-15)
 
 - Cmd+Shift+Space or the menu turns the "You" line of the live window into a text field. Typed text is handled like speech, interrupts her,

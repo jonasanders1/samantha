@@ -121,6 +121,18 @@ class Ask(str):
         return obj
 
 
+def ui_ask(tool: str, inp: dict, who: str = "", fallback: str = "") -> Ask | None:
+    """The yes/no question for a UI step (ui_click, ui_key...) that sends, deletes, pays or submits (uiax.risk), or
+    None when it's an ordinary step. Used by the gate for Claude's ui_ tools and by the instant lane."""
+    from . import uiax
+
+    q = uiax.risk(tool, inp or {}) or fallback
+    if not q:
+        return None
+    q = f"{who}: {q}" if who else q
+    return Ask(q, q, q)
+
+
 def _who(who: str) -> str:
     return re.sub(r"^Task ", "The task ", who) if who else "I"
 
@@ -441,11 +453,9 @@ class Gate:
 
     def question(self, tool_name: str, tool_input: dict) -> str:
         if tool_name.startswith("mcp__samantha__ui_"):
-            from . import uiax
-
-            q = uiax.risk(tool_name.split("__")[-1], tool_input or {}) or f"Use {tool_name.split('__')[-1]}?"
-            q = f"{self.who}: {q}" if self.who else q
-            return Ask(q, q, q)
+            tool = tool_name.split("__")[-1]
+            return ui_ask(tool, tool_input or {}, self.who) or ui_ask(tool, tool_input or {}, self.who,
+                                                                      f"Use {tool}?")
         if tool_name == "mcp__samantha__imap_mail_send":
             from .imap_mail import describe_send
 

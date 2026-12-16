@@ -1502,7 +1502,8 @@ def menu(path: str, app_name: str | None = None) -> str:
     return "Nothing chosen."
 
 
-def scroll(direction: str = "down", amount: int = 5, i=None) -> str:
+def scroll(direction: str = "down", amount: int = 5, i=None, app_name: str | None = None) -> str:
+    """Scroll the front window of the app being worked in (or app_name), or over control i."""
     import Quartz as Q
 
     _check_abort()
@@ -1511,7 +1512,7 @@ def scroll(direction: str = "down", amount: int = 5, i=None) -> str:
     c = _center(_item(i).el) if i is not None else None
     e = _tag(Q.CGEventCreateScrollWheelEvent(None, Q.kCGScrollEventUnitLine, 2, dy, dx))
     if background():
-        app, _ = running_app(_item(i).app if i is not None else None)
+        app, _ = running_app(_item(i).app if i is not None else app_name)
         if app is not None:
             if c is None:
                 w = _window(_app_el(app))
