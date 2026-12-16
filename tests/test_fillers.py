@@ -43,10 +43,73 @@ def test_at_most_one_per_answer():
 
 def test_ordinary_words_are_not_fillers():
     v = fillers.Limiter()
-    assert v.voice("Oh, nice.") == "Oh, nice."
     assert v.voice("Well, sure.") == "Well, sure."
+    assert v.voice("Right, done.") == "Right, done."
     assert not v.used
     assert v.voice("Hm, fair.") == "Hm, fair."
+
+
+def test_the_oh_styles_that_sound_natural_stay():
+    assert fillers.Limiter().voice("Oh nice, that one's a classic.") == "Oh nice, that one's a classic."
+    assert fillers.Limiter().voice("Oh... that one's a classic.") == "Oh... that one's a classic."
+    assert fillers.Limiter().voice("Oh… that one's a classic.") == "Oh… that one's a classic."
+    v = fillers.Limiter()
+    assert v.voice("Good pick.") == "Good pick."
+    assert v.voice("Oh, that one's a classic.") == "Oh, that one's a classic."  # later in the answer
+    assert v.used
+
+
+def test_the_oh_styles_that_sound_forced_go():
+    v = fillers.Limiter()
+    assert v.voice("Oh, nice pick, that one's a classic.") == "Nice pick, that one's a classic."  # opening "Oh,"
+    assert not v.used
+    assert fillers.Limiter().voice("Ah, that one's a classic.") == "That one's a classic."
+    v = fillers.Limiter()
+    v.voice("Good pick.")
+    assert v.voice("Ah, a classic.") == "A classic."
+
+
+def test_oh_counts_as_the_one_sound():
+    v = fillers.Limiter()
+    assert v.voice("Hm, good pick.") == "Hm, good pick."
+    assert v.voice("Oh, that one's a classic.") == "That one's a classic."
+    v = fillers.Limiter()
+    assert v.voice("Oh nice, a classic.") == "Oh nice, a classic."
+    assert v.voice("Oh... and another.") == "And another."
+    assert fillers.Limiter().voice("Oh nice, it's 12 degrees.") == "It's 12 degrees."
+
+
+def test_chatterbox_says_the_dots_not_a_comma():
+    assert fillers.for_voice("Oh… that one's a classic.", tags=True) == "Oh... that one's a classic."
+    assert fillers.for_voice("Oh… that one's a classic.", tags=False) == "Oh… that one's a classic."
+    assert fillers.plain("Oh… that one's a classic.") == "Oh… that one's a classic."  # the screen keeps it
+
+
+def test_oh_dots_is_not_split_off_as_its_own_sentence():
+    from orbit.agent_core import SentenceSplitter
+
+    s = SentenceSplitter()
+    assert s.feed("Oh... That one's a classic. Putting it on now.\n\n") + s.flush() == [
+        "Oh... That one's a classic.", "Putting it on now."]
+
+
+def test_asked_to_laugh():
+    for r in ("Can you laugh now?", "laugh for me", "Orbit, give me a chuckle", "kan du le litt?"):
+        assert fillers.asked_to_laugh(r), r
+    for r in ("What's the weather?", "Don't laugh, but I lost my keys", "Send Ola a message saying I laughed",
+              "Slack Kari: that made me laugh"):
+        assert not fillers.asked_to_laugh(r), r
+
+
+def test_an_asked_for_laugh_is_never_stripped():
+    laugh = fillers.VOICED["laugh"]
+    v = fillers.Limiter(allowed=False, asked=True)  # even in serious mode
+    assert v.voice(f"{laugh} There you go, 10 out of 10.") == f"{laugh} There you go, 10 out of 10."
+    v = fillers.Limiter(asked=True)
+    assert v.voice(laugh) == laugh  # a laugh on its own, too
+    assert v.voice(f"{laugh} Again?") == "Again?"  # still only one
+    v = fillers.Limiter(asked=True)
+    assert v.voice(f"Hm, {laugh} fine.") == f"{laugh} fine."  # the laugh, not the filler
 
 
 def test_no_fillers_in_serious_sentences():
@@ -101,6 +164,22 @@ def test_stream_turn_voices_one_and_shows_none():
     assert said == ["Bold choice."]
 
 
+def test_stream_turn_performs_the_laugh_it_was_asked_for():
+    from orbit.agent_core import stream_turn
+
+    laugh = fillers.VOICED["laugh"]
+    said = []
+    res = asyncio.run(stream_turn(_Client("[laugh] There you go."), "can you laugh now?", on_sentence=said.append,
+                                  extras=False, laugh=True))
+    assert said == [f"{laugh} There you go."] and res.sentences == ["There you go."]
+    said.clear()
+    res = asyncio.run(stream_turn(_Client("[laugh]"), "laugh", on_sentence=said.append, laugh=True))
+    assert said == [laugh] and res.sentences == [] and res.sounds == 1  # heard; the guard doesn't add "Done."
+    said.clear()
+    res = asyncio.run(stream_turn(_Client("[laugh]"), "hi", on_sentence=said.append))
+    assert said == [] and res.sounds == 0
+
+
 def _speaker(engine, model):
     import threading
 
@@ -130,6 +209,9 @@ def test_speaker_keeps_tags_for_chatterbox_turbo_only(tmp_path):
             sp.speak(f"{CHUCKLE} fair enough.")
             assert sp.queued == [(0, "Fair enough.", "Fair enough.")], engine
         sp = _speaker("mlx", "mlx-community/chatterbox-turbo-8bit")
+        sp.speak(CHUCKLE)  # a laugh on its own (only ever passed on when asked for): heard, not shown
+        assert sp.queued == [(0, "[chuckle]", "")] and sp.history == []
+        sp = _speaker("kokoro", "mlx-community/Kokoro-82M-bf16")
         sp.speak(CHUCKLE)
         assert sp.queued == []
     finally:

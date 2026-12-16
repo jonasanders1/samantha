@@ -149,6 +149,8 @@ class Speaker:
         sentence = sentence.strip()
         shown = fillers.plain(sentence).strip()  # the transcript, live window and echo check never see a tag
         if not shown:
+            if self.tags and fillers.sound_only(sentence):  # a laugh on its own, asked for: heard, not shown
+                self._queue(sentence)
             return
         self.history = (self.history + [(time.perf_counter(), shown)])[-20:]
         transcript.orbit(shown)

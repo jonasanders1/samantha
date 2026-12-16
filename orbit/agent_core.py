@@ -594,7 +594,8 @@ class Gate:
 
 
 # -- streaming --------------------------------------------------------------
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])|\n{2,}|\n(?=[-*•\d])")
+# Not after "...": "Oh... That one's a classic." stays one sentence (a lone "Oh..." comes out clipped).
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\.\.\.)\s+(?=[A-Z0-9\"'(])|\n{2,}|\n(?=[-*•\d])")
 
 
 class SentenceSplitter:
@@ -629,6 +630,7 @@ class TurnResult:
     raw: str = ""                     # the final message as written (markdown and line breaks kept, for screens)
     sentences: list[str] = field(default_factory=list)
     tools: list[str] = field(default_factory=list)
+    sounds: int = 0                   # sentences that were only a sound (a laugh the user asked for): spoken, not shown
     cost_usd: float | None = None
     turns: int | None = None
     seconds: float = 0.0
@@ -706,11 +708,12 @@ async def drain_stale(client, log: Callable[[str], Any] = print) -> int:
 async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | None = None,
                       on_tool: Callable[[str, dict], Any] | None = None,
                       on_usage: Callable[[float], Any] | None = None, tasks: set | None = None,
-                      extras: bool = True) -> TurnResult:
+                      extras: bool = True, laugh: bool = False) -> TurnResult:
     """Send one prompt and stream the answer. on_sentence gets speakable sentences as they arrive
     (from partial messages when include_partial_messages is on, else per text block). `tasks` collects the ids
     of subagents started in this turn and still running (so a stop can stop them too). extras: an occasional
-    filler or [chuckle] may be voiced (at most one per answer; orbit/fillers.py); res keeps plain text."""
+    filler or [chuckle] may be voiced (at most one per answer; orbit/fillers.py); laugh: the user asked it to
+    laugh, so its [laugh] is kept. res keeps plain text."""
     from claude_agent_sdk import (TERMINAL_TASK_STATUSES, AssistantMessage, ResultMessage, StreamEvent, TaskStartedMessage,
                                   TextBlock, ToolUseBlock)
 
@@ -719,7 +722,7 @@ async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | N
     t0 = time.perf_counter()
     res = TurnResult()
     split = SentenceSplitter()
-    voice = fillers.Limiter(allowed=extras)
+    voice = fillers.Limiter(allowed=extras, asked=laugh)
     streamed = False
     texts: list[str] = []
 
@@ -730,7 +733,11 @@ async def stream_turn(client, prompt: str, on_sentence: Callable[[str], Any] | N
                 continue
             if res.first_text_s is None:
                 res.first_text_s = time.perf_counter() - t0
-            res.sentences.append(fillers.plain(s))
+            shown = fillers.plain(s)
+            if shown:
+                res.sentences.append(shown)
+            else:
+                res.sounds += 1
             if on_sentence:
                 r = on_sentence(s)
                 if isinstance(r, Awaitable):

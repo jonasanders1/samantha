@@ -24,6 +24,7 @@ How to answer:
 - Always in English: your voice only speaks English. The user often talks to you in Norwegian; understand it and
   answer in English anyway.
 - 1-2 short spoken sentences. No markdown, lists, links, code or emoji. Round numbers; 24-hour time; Celsius.
+- If the user asks you to laugh, really laugh: start with [laugh] (your voice performs it), then a few words.
 - Start with the answer. If you need a tool, you may first say a 3-6 word acknowledgement ("Checking your calendar.").
 - Ask only what you can't find out yourself (see "Understand before acting"), as one short question.
 
@@ -268,18 +269,18 @@ class Guard:
                             "word in the previous request, redo that request with it.)\n" + said)
                 ask = f"{extra}\n\n{said}" if extra else said
                 prompt = hidden.hide(f"<mac>\n{ctx}\n</mac>\n{ask}" if ctx else ask)
-                from . import soul
+                from . import fillers, soul
 
                 if soul.enabled(self.cfg):  # the mode goes with the request, so the cached prompt never changes
                     prompt = f"{soul.mode_line(self.cfg)}\n{prompt}"
                 res = await asyncio.wait_for(
                     stream_turn(client, prompt, on_sentence=self.conv.say,
                                 on_tool=lambda n, i: self.on_tool and self.on_tool(n, i), tasks=self._tasks,
-                                extras=soul.mode(self.cfg) != "serious"),
+                                extras=soul.mode(self.cfg) != "serious", laugh=fillers.asked_to_laugh(text)),
                     float(self.cfg.get("timeout_s", 300)))
                 if res.cost_usd is not None:
                     res.cost_usd, self._session_cost = max(0.0, res.cost_usd - self._session_cost), res.cost_usd
-                if not res.sentences:
+                if not res.sentences and not res.sounds:
                     self.conv.say("Sorry, that didn't work." if res.error else "Done.")
             except asyncio.CancelledError:
                 res.error = "cancelled"
