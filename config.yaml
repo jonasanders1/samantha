@@ -99,7 +99,7 @@ trigger:
   answer_wait_s: 90               # yes/no questions: how long Orbit waits for you to tap and answer
   voice_answer_s: 15              # after a question, the mic opens this long for a spoken yes/no (0 = shortcut only)
   require_name: true              # always mode: only answer when you say the name ("Orbit, open Safari")
-  names: [orbit, orbits, orbitz, jarvis]   # spellings the speech model may produce for its name
+  names: [orbit, orbits, orbitz, orbids, orbut, orbet, jarvis]   # spellings the speech model may produce for its name
   wake_model: true                # also listen with openWakeWord's "hey jarvis" model (catches a misheard name)
   wake_threshold: 0.2             # wake score that alone means "this is for Orbit"
   wake_weak_threshold: 0.1        # lower score: enough when the first word sounds like "Jarvis" ("Davis")

@@ -42,7 +42,7 @@ DEFAULTS: dict = {
     "trigger": {
         "mode": "always",
         "require_name": True,
-        "names": ["orbit", "orbits", "orbitz", "jarvis"],
+        "names": ["orbit", "orbits", "orbitz", "orbids", "orbut", "orbet", "jarvis"],
         "wake_model": True,
         "wake_threshold": 0.2,
         "wake_weak_threshold": 0.1,

@@ -54,14 +54,16 @@ def triggers(s: np.ndarray, thr: float, refractory: int = 25) -> int:
 
 
 CHECK = None
+NAMES = (__import__("os").environ.get("WAKE_NAMES") or "orbit,orbits,orbitz,orbids,orbut,orbet").split(",")  # as in config.yaml trigger.names
+TAIL = 4  # chunks after the trigger before the check (VoiceWake.tail_chunks)
 
 
 def check(audio: np.ndarray, end_chunk: int) -> tuple[bool, str]:
     """Stage 2 as in Orbit: Parakeet on the 2 s up to the trigger, its name must be in it."""
     from orbit.wake import heard_name
-    end = (end_chunk + 1 + 4) * CHUNK  # Orbit waits 0.3 s more, then checks the last 2.5 s
+    end = (end_chunk + 1 + TAIL) * CHUNK  # Orbit waits 0.3 s more, then checks the last 2.5 s
     text = CHECK(audio[max(0, end - 40000): end])
-    return heard_name(text, ["orbit", "orbits", "orbitz"]), text
+    return heard_name(text, NAMES), text
 
 
 def main():
@@ -69,8 +71,11 @@ def main():
     ap.add_argument("--model", default=str(ROOT / "orbit/models/hey_orbit.npz"))
     ap.add_argument("--cpu-seconds", type=float, default=300)
     ap.add_argument("--threshold", type=float, default=0.5)
+    ap.add_argument("--tail", type=int, default=4)
     ap.add_argument("--check", action="store_true", help="also run stage 2 (Parakeet) on each trigger")
     a = ap.parse_args()
+    global TAIL
+    TAIL = a.tail
     import numpy  # noqa: F401  (count numpy itself as already there, like in Orbit)
     import sounddevice  # noqa: F401
     from orbit.stt import SileroVAD  # Orbit already runs onnxruntime for the VAD: count only what's new
