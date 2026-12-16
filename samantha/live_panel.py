@@ -26,7 +26,12 @@ PAD_X, PAD_TOP, PAD_BOTTOM = 20, 18, 14
 EDGE = 18           # transparent margin around the card (shadow)
 TEXT_W = W - 2 * PAD_X
 LINGER_S = 6.0
-MAX_CHARS = 280     # ~5 lines at 17 px: older words scroll off the top
+MAX_CHARS = 280     # ~6 lines: older words scroll off the top
+# The "You" line, spoken or typed, in every state: one size and line height, so nothing jumps when you switch
+# between talking and typing, or when what you said is sent.
+YOU_SIZE = 15.0
+YOU_LINE_H = 20.0
+YOU_MAX_LINES = 6   # a long typed message scrolls inside the field beyond this
 
 
 class SamLiveCard(NSView):
@@ -113,21 +118,78 @@ class _SendTarget(NSObject):
         if self.on_send:
             self.on_send()
 
+    def controlTextDidChange_(self, note):
+        cb = getattr(self, "on_change", None)
+        if cb:
+            cb()
+
+
+def you_paragraph():
+    """The "You" line's paragraph style: fixed line height, wrapping at word boundaries."""
+    from AppKit import NSLineBreakByWordWrapping, NSMutableParagraphStyle
+
+    ps = NSMutableParagraphStyle.alloc().init()
+    ps.setMinimumLineHeight_(YOU_LINE_H)
+    ps.setMaximumLineHeight_(YOU_LINE_H)
+    ps.setLineBreakMode_(NSLineBreakByWordWrapping)
+    return ps
+
+
+def you_attrs(tint: str = "text") -> dict:
+    """Font, colour and paragraph of the "You" line: the same for spoken and typed words."""
+    from AppKit import NSParagraphStyleAttributeName
+
+    return {NSFontAttributeName: font(YOU_SIZE), NSForegroundColorAttributeName: color(tint),
+            NSParagraphStyleAttributeName: you_paragraph()}
+
+
+def you_height(text: str, max_lines: int | None = None) -> float:
+    """Height of the "You" line for text wrapped at TEXT_W (at least one line, at most max_lines)."""
+    from AppKit import NSStringDrawingUsesLineFragmentOrigin
+
+    a = NSAttributedString.alloc().initWithString_attributes_(text or " ", you_attrs())
+    h = a.boundingRectWithSize_options_((TEXT_W - 4, 1e5), NSStringDrawingUsesLineFragmentOrigin).size.height
+    lines = max(1, round(h / YOU_LINE_H))
+    if max_lines:
+        lines = min(lines, max_lines)
+    return lines * YOU_LINE_H
+
 
 def _input_field():
-    from AppKit import NSFocusRingTypeNone
+    from AppKit import NSFocusRingTypeNone, NSLineBreakByWordWrapping
 
-    f = NSTextField.alloc().initWithFrame_(NSMakeRect(0, 0, TEXT_W, 24))
+    f = NSTextField.alloc().initWithFrame_(NSMakeRect(0, 0, TEXT_W, YOU_LINE_H))
     f.setBezeled_(False)
+    f.setBordered_(False)
     f.setDrawsBackground_(False)
     f.setFocusRingType_(NSFocusRingTypeNone)
-    f.setFont_(font(17))
+    f.setFont_(font(YOU_SIZE))
     f.setTextColor_(color("text"))
     f.setPlaceholderAttributedString_(NSAttributedString.alloc().initWithString_attributes_(
-        "Type to Samantha…", {NSFontAttributeName: font(17), NSForegroundColorAttributeName: color("hint")}))
-    f.cell().setScrollable_(True)
-    f.cell().setWraps_(False)
+        "Type to Samantha…", you_attrs("hint")))
+    # wrap and grow line by line like the spoken line (Return still sends: it's the field's action)
+    f.cell().setScrollable_(False)
+    f.cell().setWraps_(True)
+    f.cell().setLineBreakMode_(NSLineBreakByWordWrapping)
+    f.cell().setUsesSingleLineMode_(False)
+    f.setMaximumNumberOfLines_(0)
+    f.setPreferredMaxLayoutWidth_(TEXT_W)
     return f
+
+
+def _style_editor(editor) -> None:
+    """The field editor types with the "You" line's font, colour and line height."""
+    if editor is None:
+        return
+    attrs = you_attrs("text")
+    try:
+        editor.setDefaultParagraphStyle_(you_paragraph())
+        editor.setTypingAttributes_(attrs)
+        ts = editor.textStorage()
+        if ts is not None and ts.length():
+            ts.setAttributes_range_(attrs, (0, ts.length()))
+    except Exception:
+        pass
 
 
 def _label(size=12, weight="regular", tint="secondary", lines=1, width=TEXT_W):
@@ -153,7 +215,7 @@ def _tail(text: str, limit: int = MAX_CHARS) -> str:
     return text if len(text) <= limit else "…" + text[-limit:].split(" ", 1)[-1]
 
 
-def you_text(state: LiveState, size: float = 17):
+def you_text(state: LiveState, size: float = YOU_SIZE):
     """Settled words white, the newest words grey, an orange caret while listening. Long text keeps its end."""
     words = state.you.split()
     settled, fresh = words[:state.stable_words], words[state.stable_words:]
@@ -165,8 +227,9 @@ def you_text(state: LiveState, size: float = 17):
     s = NSMutableAttributedString.alloc().init()
 
     def add(t, tint):
-        s.appendAttributedString_(NSAttributedString.alloc().initWithString_attributes_(
-            t, {NSFontAttributeName: font(size), NSForegroundColorAttributeName: color(tint)}))
+        a = you_attrs(tint)
+        a[NSFontAttributeName] = font(size)
+        s.appendAttributedString_(NSAttributedString.alloc().initWithString_attributes_(t, a))
     if state.mode != "listening":
         add(("… " if cut else "") + " ".join(settled + fresh), "secondary2")
         return s
@@ -198,7 +261,7 @@ class LivePanel:
         self.card.on_click = lambda: self.on_open(" ".join(self.state.reply))
         self.win.setContentView_(self.card)
         self.you_label = _caps("YOU", "hint")
-        self.you = _label(17, lines=0)
+        self.you = _label(YOU_SIZE, lines=0)
         self.her_label = _caps("SAMANTHA", "accent")
         self.her = _label(17, lines=0)
         self.logo = SamLiveLogo.alloc().initWithFrame_(NSMakeRect(0, 0, 26, 26))
@@ -210,6 +273,8 @@ class LivePanel:
         self.input.setHidden_(True)
         self.target = _SendTarget.alloc().init()
         self.target.on_send = self._send
+        self.target.on_change = self._typed
+        self.input.setDelegate_(self.target)
         self.input.setTarget_(self.target)
         self.input.setAction_("send:")
         self.win.on_escape = self.stop_typing
@@ -244,6 +309,7 @@ class LivePanel:
         editor = self.input.currentEditor()
         if editor is not None:
             editor.setInsertionPointColor_(color("accent"))
+            _style_editor(editor)
         print(f"[type] typing in the live window (has the keyboard: {bool(self.win.isKeyWindow())})", flush=True)
 
     def stop_typing(self) -> None:
@@ -261,6 +327,11 @@ class LivePanel:
             self._fade(False)
         else:
             self._layout()
+
+    def _typed(self) -> None:
+        """A key typed: keep the editor's style and grow (or shrink) the field a line at a time."""
+        _style_editor(self.input.currentEditor())
+        self._layout()
 
     def _send(self) -> None:
         text = str(self.input.stringValue() or "").strip()
@@ -317,16 +388,17 @@ class LivePanel:
         self.input.setHidden_(not typing)
         self.you_label.setHidden_(not typing and not s.you and s.mode != "listening")
         self.you.setHidden_(typing or (not s.you and s.mode != "listening"))
-        if typing:
+        if typing:  # the same place, size and wrapping as the spoken line below
             self.you_label.setFrame_(NSMakeRect(x, y, TEXT_W, 14))
             y += 14 + 6
-            self.input.setFrame_(NSMakeRect(x - 2, y, TEXT_W + 2, 24))
-            y += 24 + 10
+            h = you_height(str(self.input.stringValue() or ""), YOU_MAX_LINES)
+            self.input.setFrame_(NSMakeRect(x, y, TEXT_W, h))
+            y += h + 10
         elif not self.you.isHidden():
             self.you_label.setFrame_(NSMakeRect(x, y, TEXT_W, 14))
             y += 14 + 6
-            self.you.setAttributedStringValue_(you_text(s, 17 if s.mode == "listening" else 14))
-            h = self.you.cell().cellSizeForBounds_(NSMakeRect(0, 0, TEXT_W, 10000)).height
+            self.you.setAttributedStringValue_(you_text(s))
+            h = you_height(str(self.you.stringValue() or ""))
             self.you.setFrame_(NSMakeRect(x, y, TEXT_W, h))
             y += h + 10
         her = s.mode in ("thinking", "responding", "waiting") and not (typing and s.finished)
