@@ -374,8 +374,27 @@ def _pointer_and_screen():
         return None, None
 
 
+def snapshot(model: Model, reduce_motion: bool = False) -> dict:
+    """The model for the Swift UI, monotonic times turned into wall clock (time.time()) seconds."""
+    off = time.time() - time.monotonic()
+    f = model.flight
+    return {"t": "companion", "state": model.state, "text": model.text, "since": model.since + off,
+            "pos": list(model.pos) if model.pos else None, "window": list(model.window) if model.window else None,
+            "reduce_motion": reduce_motion,
+            "flight": {"start": list(f.start), "control": list(f.control), "end": list(f.end),
+                       "duration": f.duration, "t0": f.t0 + off} if f else None}
+
+
 def _post(fn) -> None:
     if not ENABLED[0]:
+        return
+    from . import ui_bridge
+
+    if ui_bridge.active():  # the Swift UI animates it (scripts/app/ui/Overlays.swift); the model stays here
+        with _lock:
+            _model.reduce_motion = _reduce_motion()
+            fn()
+            ui_bridge.send(snapshot(_model, _model.reduce_motion) | {"event": f"companion:{_model.state}"})
         return
     try:
         from PyObjCTools import AppHelper
@@ -409,6 +428,11 @@ def work_at(x: float, y: float) -> None:
 
 def enable(on: bool) -> None:
     ENABLED[0] = bool(on)
+    from . import ui_bridge
+
+    if not on and ui_bridge.active():
+        ui_bridge.send({"t": "companion", "off": True})
+        return
     if not on:
         try:
             from PyObjCTools import AppHelper

@@ -43,6 +43,41 @@ def snap(which: str, name: str) -> None:
     time.sleep(0.3)
 
 
+def overlays() -> None:
+    """Guide shapes, the companion's flight, the pill and the grip."""
+    from . import companion, guide, guide_overlay, marker, pill
+
+    lab = guide.Placed("label", rect=(420, 250, 150, 30), text="Bluetooth is here", color="#ff7a1a")
+    guide_overlay.show([
+        guide.Placed("box", rect=(200, 200, 200, 80), color="#ff7a1a", label=lab),
+        guide.Placed("arrow", start=(700, 420), tip=(420, 260), color="#ff7a1a"),
+        guide.Placed("step", center=(180, 190), radius=14, n=1, color="#ff7a1a"),
+        guide.Placed("card", rect=(600, 480, 320, 0), text="Open Control Center, then click Bluetooth to turn it on.",
+                     color="#ff7a1a"),
+    ])
+    snap("guide", "guide.png")
+    guide_overlay.clear()
+    companion.ENABLED[0] = True
+    companion.set_state("thinking")
+    time.sleep(0.3)
+    companion.work_at(600, 400)
+    time.sleep(0.12)
+    ui_bridge.send({"t": "snapshot", "which": "companion", "path": str(OUT / "companion_flight.png")})
+    time.sleep(0.8)
+    companion.set_state("error", "Couldn't find the Send button")
+    time.sleep(0.6)
+    ui_bridge.send({"t": "snapshot", "which": "companion", "path": str(OUT / "companion_error.png")})
+    time.sleep(0.3)
+    companion.set_state("idle")
+    pill._show_swift((500.0, 500.0, 80.0, 28.0), "Press Send", lambda yes: print("pill", yes))  # no run loop here
+    snap("pill", "pill.png")
+    pill.hide()
+    marker.show(500, 300)
+    marker.show_grip((300, 200, 600, 400), "br", (900, 600), active=True)
+    time.sleep(0.5)
+    marker.hide_grip()
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     ui_bridge.start("swift")
@@ -73,6 +108,10 @@ def main() -> None:
     panel.info("Sleep", REPORT)
     snap("cards", "cards_info.png")
     live.stop_typing()
+    panel.hide()
+    panel.set_tasks([])
+    ui_bridge.send({"t": "info_close"})
+    overlays()
     time.sleep(0.3)
     ui_bridge.send({"t": "quit"})
     time.sleep(1)

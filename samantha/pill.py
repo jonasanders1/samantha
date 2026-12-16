@@ -266,12 +266,52 @@ def _hide_main() -> None:
         _panel[0].orderOut_(None)
 
 
+def _show_swift(target, text: str, on_answer) -> None:
+    """Placed here (main thread: screens, text width), drawn by the Swift UI (scripts/app/ui/Overlays.swift)."""
+    from AppKit import NSFontAttributeName, NSScreen
+    from Foundation import NSString
+
+    from . import brand, fit, ui_bridge
+
+    tw = NSString.stringWithString_(text).sizeWithAttributes_({NSFontAttributeName: brand.font(13, "medium")}).width
+    lay = layout(tw)
+    screens = NSScreen.screens()
+    primary_h = screens[0].frame().size.height
+    tl = screens_topleft([((s.frame().origin.x, s.frame().origin.y), (s.frame().size.width, s.frame().size.height))
+                          for s in screens], primary_h)
+    win_rect = fit.window_at((float(target[0]) + float(target[2]) / 2, float(target[1]) + float(target[3]) / 2))
+    x, y, above = place(target, lay["width"], tl, window=win_rect)
+    _pill_id[0] += 1
+    _current[0] = on_answer
+    ui_bridge.send({"t": "pill", "id": _pill_id[0], "text": text, "above": above, "text_x": lay["text_x"],
+                    "tail_x": float(target[0]) + float(target[2]) / 2 - x,
+                    "buttons": [[n, list(r)] for n, r in lay["buttons"].items()],
+                    "frame": list(cocoa_frame(x, y, lay["width"], primary_h)), "event": "pill"})
+
+
+_pill_id = [0]
+
+
+def swift_answer(msg: dict) -> None:
+    """The Swift pill's Yes / Cancel."""
+    if int(msg.get("id", 0)) != _pill_id[0]:
+        return
+    cb, _current[0] = _current[0], None
+    if cb is not None:
+        cb(bool(msg.get("yes")))
+
+
 def show(target, text: str, on_answer) -> None:
     """Show the pill at target (x, y, w, h in Accessibility coordinates); on_answer(yes) runs on a button press
     (main thread). From any thread."""
     try:
         from PyObjCTools import AppHelper
 
+        from . import ui_bridge
+
+        if ui_bridge.active():
+            AppHelper.callAfter(_show_swift, tuple(float(v) for v in target), str(text), on_answer)
+            return
         AppHelper.callAfter(_show_main, tuple(float(v) for v in target), str(text), on_answer)
     except Exception as e:  # noqa: BLE001
         print(f"[ui] pill: {e!r}", flush=True)
@@ -279,6 +319,12 @@ def show(target, text: str, on_answer) -> None:
 
 def hide() -> None:
     """Close the pill (the question was answered some other way). From any thread."""
+    from . import ui_bridge
+
+    if ui_bridge.active():
+        _current[0] = None
+        ui_bridge.send({"t": "pill_hide"})
+        return
     try:
         from PyObjCTools import AppHelper
 

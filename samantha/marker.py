@@ -82,6 +82,11 @@ def _show_main(x: float, y: float) -> None:
 
 def show(x: float, y: float) -> None:
     """Show the ring at screen point (x, y) for a moment (from any thread)."""
+    from . import ui_bridge
+
+    if ui_bridge.active():
+        ui_bridge.send({"t": "ring", "x": float(x), "y": float(y)})
+        return
     try:
         from PyObjCTools import AppHelper
 
@@ -194,6 +199,13 @@ def _hide_grip_main() -> None:
 
 def show_grip(rect, handle: str, point, active: bool = False) -> None:
     """Light up the corner or edge (handle) of window rect that a closed hand would resize (from any thread)."""
+    from . import ui_bridge
+
+    if ui_bridge.active():
+        ui_bridge.send({"t": "grip", "handle": handle, "active": bool(active),
+                        "frame": list(grip_frame(tuple(map(float, rect)), handle, tuple(map(float, point)),
+                                                 _primary_h()))})
+        return
     try:
         from PyObjCTools import AppHelper
 
@@ -202,7 +214,19 @@ def show_grip(rect, handle: str, point, active: bool = False) -> None:
         print(f"[ui] grip: {e!r}", flush=True)
 
 
+def _primary_h() -> float:
+    """The main screen's height (thread-safe, unlike NSScreen)."""
+    import Quartz
+
+    return float(Quartz.CGDisplayBounds(Quartz.CGMainDisplayID()).size.height)
+
+
 def hide_grip() -> None:
+    from . import ui_bridge
+
+    if ui_bridge.active():
+        ui_bridge.send({"t": "grip_hide"})
+        return
     try:
         from PyObjCTools import AppHelper
 

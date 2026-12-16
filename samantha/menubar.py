@@ -261,6 +261,9 @@ class SamanthaApp(rumps.App):
         ui_bridge.on("menu_open", lambda m: (setattr(self, "_menu_open", bool(m.get("on"))),
                                              AppHelper.callAfter(self._meter, bool(m.get("on")))))
         ui_bridge.on("mic_step", lambda m: AppHelper.callAfter(self.set_sensitivity, int(m.get("v", 3))))
+        from . import pill
+
+        ui_bridge.on("pill_answer", lambda m: AppHelper.callAfter(pill.swift_answer, m))
         self._level_pump = swift_ui.LevelPump(lambda: self.state == "listening" or self._menu_open,
                                               mic=lambda: self._menu_open)
 

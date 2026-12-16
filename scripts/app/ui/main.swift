@@ -15,6 +15,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var status: StatusBar?
     var live: LiveWindow?
     var cards: CardsWindow?
+    var guide: GuideOverlay?
+    var companion: Companion?
+    var markers: Markers?
+    var pill: Pill?
     var signals: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -84,6 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 status = StatusBar(bridge: bridge)
                 live = LiveWindow(bridge: bridge)
                 cards = CardsWindow(bridge: bridge)
+                guide = GuideOverlay()
+                companion = Companion()
+                markers = Markers()
+                pill = Pill(bridge: bridge)
             }
         case "state": status?.setState(m.str("state"), effort: m.str("effort"))
         case "level": status?.level = m.num("v"); live?.level(m.num("v"))
@@ -97,9 +105,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "ask_hide": cards?.hideQuestion()
         case "info": cards?.info(m)
         case "tasks": cards?.tasks(m)
+        case "guide": guide?.show(m)
+        case "guide_clear": guide?.clear()
+        case "companion": companion?.update(m)
+        case "ring": markers?.showRing(m)
+        case "grip": markers?.showGrip(m)
+        case "grip_hide": markers?.hideGrip()
+        case "pill": pill?.show(m)
+        case "pill_hide": pill?.hide()
         case "quit": NSApp.terminate(nil)
         case "snapshot":
-            let view: NSView? = m.str("which") == "live" ? live?.host : cards?.host
+            let views: [String: NSView?] = ["live": live?.host, "cards": cards?.host, "guide": guide?.view,
+                                            "companion": companion?.view, "pill": pill?.view]
+            let view: NSView? = views[m.str("which")] ?? nil
             if let v = view { snapshot(v, m.str("path")) }
         default: break
         }

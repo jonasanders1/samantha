@@ -61,7 +61,7 @@ def send(msg: dict) -> None:
     if s is None:
         return
     msg.setdefault("at", time.time())  # when the brain asked: the UI logs how long it took to draw
-    data = (json.dumps(msg, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
+    data = (json.dumps(msg, separators=(",", ":"), ensure_ascii=False, default=str) + "\n").encode()
     try:
         with _lock:
             s.sendall(data)

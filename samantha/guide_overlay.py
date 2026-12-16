@@ -284,8 +284,20 @@ def screens():
         return [(0.0, 0.0, 1440.0, 900.0)]
 
 
+def _as_dict(p) -> dict:
+    from dataclasses import asdict
+
+    return asdict(p)
+
+
 def show(placed, replace: bool = True) -> None:
     """Draw placed shapes (guide.Placed) from any thread; replace drops what was drawn before."""
+    from . import ui_bridge
+
+    if ui_bridge.active():  # the Swift UI draws them (scripts/app/ui/Overlays.swift)
+        ui_bridge.send({"t": "guide", "items": [_as_dict(p) for p in placed], "replace": replace,
+                        "fade": guide.FADE_S, "event": "guide"})
+        return
     try:
         from PyObjCTools import AppHelper
 
@@ -295,6 +307,11 @@ def show(placed, replace: bool = True) -> None:
 
 
 def clear() -> None:
+    from . import ui_bridge
+
+    if ui_bridge.active():
+        ui_bridge.send({"t": "guide_clear"})
+        return
     try:
         from PyObjCTools import AppHelper
 
