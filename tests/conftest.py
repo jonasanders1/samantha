@@ -95,6 +95,7 @@ def no_real_translation(monkeypatch):
     from orbit import language
 
     monkeypatch.setattr(language, "to_english", lambda text: None)
+    monkeypatch.setattr(language, "gist", lambda text: None)
 
 
 # On the Linux dev VM (where Orbit's coding agents run) the Mac-only packages aren't installed. A test that needs

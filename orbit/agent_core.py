@@ -154,6 +154,9 @@ def _details(tool_name: str, tool_input: dict) -> str:
     if tool_name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         body = inp.get("content") or inp.get("new_string") or ""
         return f"File: {inp.get('file_path') or inp.get('notebook_path')}\n\n{str(body)[:4000]}"
+    body = next((str(inp[k]) for k in _BODY_KEYS if inp.get(k)), "")
+    if tool_name.split("__")[-1] in AGENT_SENDS and body:
+        return body[:4000]  # the exact message, since it's only summed up aloud
     return f"Tool: {tool_name}\n\n" + json.dumps(inp, indent=2, ensure_ascii=False, default=str)[:4000]
 
 
@@ -341,8 +344,14 @@ def is_send(tool_name: str) -> bool:
     return bool(SEND_TOOL.search(tool_name.split("__")[-1]))
 
 
-def readback(tool_name: str, tool_input: dict, who: str = "") -> str:
-    """'Send on Slack to a direct message, word for word: "I'm running late". Should I send it?'"""
+BRIEF_WORDS = 30  # longer messages to coding agents are summed up aloud; the exact text is on the card
+
+
+def readback(tool_name: str, tool_input: dict, who: str = "", brief: bool = False) -> str:
+    """'Send on Slack to a direct message, word for word: "I'm running late". Should I send it?'
+
+    brief: a long message to a coding agent is summed up ("Tell a Paradev session: ...") instead. Messages to
+    people are always read word for word."""
     parts = tool_name.split("__")
     service = re.sub(r"^claude_ai_", "", parts[1]).replace("_", " ") if len(parts) >= 3 else "Orbit"
     if parts[-1] in AGENT_SENDS:
@@ -360,9 +369,11 @@ def readback(tool_name: str, tool_input: dict, who: str = "") -> str:
     prefix = f"{who}: " if who else ""
     to = f" to {_speakable_target(target)}" if target else ""
     subj = f', subject "{subject}"' if subject else ""
-    from .language import spoken
+    from . import language
 
-    return f'{prefix}Send on {service}{to}{subj}, {spoken(body)}. Should I send it?'
+    if brief and parts[-1] in AGENT_SENDS and len(body.split()) > BRIEF_WORDS:
+        return f"{prefix}To the session: {language.brief(body)} Send it?"
+    return f'{prefix}Send on {service}{to}{subj}, {language.spoken(body)}. Should I send it?'
 
 
 @dataclass
@@ -468,9 +479,10 @@ class Gate:
             spoken = f"{self.who}: {spoken}" if self.who else spoken
             return Ask(spoken, details, "Here's the email: " + details.replace("\n", " ") + " Should I send it?")
         if is_send(tool_name) and not is_delete(tool_name, tool_input):
-            # Messages are the one thing read out word for word (that's the point of the read-back).
+            # Messages to people are read out word for word (that's the point of the read-back). A long one to a
+            # coding agent is summed up; the exact text is on the card and said in full on "what is it?".
             text = readback(tool_name, tool_input, self.who)
-            return Ask(text, _details(tool_name, tool_input), text)
+            return Ask(readback(tool_name, tool_input, self.who, brief=True), _details(tool_name, tool_input), text)
         return plain_question(tool_name, tool_input, self.who, self.page)
 
     async def decide(self, tool_name: str, tool_input: dict) -> tuple[bool, str]:

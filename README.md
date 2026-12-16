@@ -129,7 +129,9 @@ you ──"Orbit, …"──▶ wake word + speech-to-text (Parakeet, on the Mac
   after a spoken yes.
 - **Messages are read back word for word**: any send/post/reply tool (Slack, Gmail, Claude Code or Paradev
   sessions…) is blocked in code until you've heard "Send on Slack to Ola, word for word: … Should I send it?"
-  and said yes. New text = new read-back.
+  and said yes. New text = new read-back. A long message to a coding session is summed up aloud instead ("To the
+  session: you approved the laughs and want to keep everything. Finish up and push to main. Send it?"), with the exact
+  text on the card.
 - **What workers may do without asking**: read anything; edit files only inside Paradev worktrees
   (`agent.write_roots`); run commands except risky ones (git push/merge, gh pr create, rm -rf, sudo, deploy…).
   The guard itself asks before any edit or command.

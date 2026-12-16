@@ -35,14 +35,21 @@ def is_norwegian(text: str) -> bool:
     return no >= 2 and no > en
 
 
-@lru_cache(maxsize=64)
-def to_english(text: str) -> str | None:
-    """English rendering of a Norwegian message, or None if the model can't be reached."""
+GIST = """The user is about to send this message to a coding agent and hears it summed up before saying yes or no.
+Sum it up for the user in at most 20 spoken words: what they decided, then what the agent will do next. Talk to
+the user as "you" ("the owner" or "he" in the message is the user). Short plain sentences, no file names,
+commands, test steps or report formats, no quotes, no markdown.
+Example: You approved the laughs and want to keep everything. Finish up and push to main.
+Reply with ONLY the summary."""
+
+
+def _ask(system: str, text: str) -> str | None:
+    """One answer from the small model (no tools, secrets hidden), or None if it can't be reached."""
     async def go() -> str:
         from claude_agent_sdk import ClaudeAgentOptions, query
         from claude_agent_sdk.types import ResultMessage
 
-        opts = ClaudeAgentOptions(model=MODEL[0], setting_sources=[], tools=[], max_turns=1, system_prompt=PROMPT)
+        opts = ClaudeAgentOptions(model=MODEL[0], setting_sources=[], tools=[], max_turns=1, system_prompt=system)
 
         async def prompts():
             yield {"type": "user", "message": {"role": "user", "content": hidden.hide(text)}}
@@ -53,8 +60,30 @@ def to_english(text: str) -> str | None:
         return out.strip()
     try:
         return asyncio.run(asyncio.wait_for(go(), 20)) or None
-    except Exception:  # noqa: BLE001 - fall back to saying it's in Norwegian
+    except Exception:  # noqa: BLE001 - the caller falls back
         return None
+
+
+@lru_cache(maxsize=64)
+def to_english(text: str) -> str | None:
+    """English rendering of a Norwegian message, or None if the model can't be reached."""
+    return _ask(PROMPT, text)
+
+
+@lru_cache(maxsize=64)
+def gist(text: str) -> str | None:
+    """A one- or two-sentence spoken summary of a message to a coding agent, or None if the model can't be reached."""
+    return _ask(GIST, text)
+
+
+def brief(text: str, summarize=None) -> str:
+    """What to say of a long message to a coding agent: its gist, else its first sentence."""
+    said = (summarize or gist)(text)
+    if said:
+        return said.strip().rstrip(".") + "."
+    first = re.split(r"(?<=[.!?])\s+", text.strip(), maxsplit=1)[0]
+    words = first.split()
+    return " ".join(words[:30]).rstrip(".,;:") + ("..." if len(words) > 30 else ".") + " The rest is on screen."
 
 
 def spoken(text: str, translate=None) -> str:

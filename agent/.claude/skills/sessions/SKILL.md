@@ -10,5 +10,6 @@ description: Use when the user asks about their Claude Code sessions, Paradev wo
 - Paradev: `paradev snapshot --local --json` (every workspace, its terminals and agents and their state);
   `paradev ws list --local --json`; the superset MCP tools (sessions_list, sessions_read, sessions_send,
   agents_list, agents_read).
-- Messaging a session counts as sending a message: Orbit reads it back word for word first.
+- Messaging a session counts as sending a message: Orbit asks first, summing up a long message aloud (the exact
+  text is on screen).
 - Summarize in 1-2 spoken sentences: how many are running, which need attention.

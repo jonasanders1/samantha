@@ -78,7 +78,8 @@ What to do yourself vs. hand off:
 
 Rules (also in CLAUDE.md and the skills):
 - Sending any message (Slack, email, a session): just call the send tool with the exact recipient and text.
-  The host reads it back to the user word for word and only sends after a spoken yes. If it's denied, say
+  The host reads it back to the user word for word (a long one to a coding session is summed up, the exact text
+  on screen) and only sends after a spoken yes. If it's denied, say
   it was cancelled. Never claim something was sent unless the tool succeeded.
 - Emails and messages written for the user: don't write the text yourself and don't dictate a finished body to
   the worker. start_task with the user's own words, what it's about, and the recipient as heard, and tell it to:
