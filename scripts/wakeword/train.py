@@ -22,6 +22,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "wakeword-data"
+CLIPS = Path(__import__("os").environ.get("WAKE_CLIPS") or DATA / "clips")  # WAKE_CLIPS=wakeword-data/orbit/clips
 SR = 16000
 WIN = 32000           # 2.0 s of audio per training example
 FRAMES = 16           # embeddings the model looks at (~1.3 s)
@@ -119,8 +120,8 @@ def build(n_aug: int = 6, seed: int = 0):
     from openwakeword.utils import AudioFeatures
 
     feats = AudioFeatures(inference_framework="onnx")
-    pos_files = sorted((DATA / "clips/pos").glob("*.wav"))
-    neg_files = sorted((DATA / "clips/neg").glob("*.wav"))
+    pos_files = sorted((CLIPS / "pos").glob("*.wav"))
+    neg_files = sorted((CLIPS / "neg").glob("*.wav"))
     held = lambda p: any(f"_{v}" in p.stem or p.stem.startswith(v) for v in HOLDOUT_VOICES)
     pos = [(trim(read(p)), held(p)) for p in pos_files]
     neg = [trim(read(p)) for p in neg_files]
@@ -246,8 +247,8 @@ if __name__ == "__main__":
     ap.add_argument("--mine-n", type=int, default=20000)
     ap.add_argument("--mine-val", type=int, default=0)
     a = ap.parse_args()
-    cache = DATA / "embeddings.npz"
-    if cache.exists() and cache.stat().st_mtime > max(f.stat().st_mtime for f in (DATA / "clips").rglob("*.wav")):
+    cache = CLIPS.parent / "embeddings.npz"
+    if cache.exists() and cache.stat().st_mtime > max(f.stat().st_mtime for f in CLIPS.rglob("*.wav")):
         z = np.load(cache)
         P, Pt, N = z["P"], z["Pt"], z["N"]
     else:

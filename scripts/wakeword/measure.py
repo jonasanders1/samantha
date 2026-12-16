@@ -20,7 +20,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 DATA = ROOT / "wakeword-data"
-from scripts.wakeword.train import HOLDOUT_VOICES  # noqa: E402
+from scripts.wakeword.train import CLIPS, HOLDOUT_VOICES  # noqa: E402
 
 CHUNK = 1280
 
@@ -129,7 +129,7 @@ def main():
 
     # Hit rate: held-out voices, clean clip with 1 s silence before and after, through the streaming model.
     hits, n, checked = 0, 0, 0
-    for f in sorted((DATA / "clips/pos").glob("*.wav")):
+    for f in sorted((CLIPS / "pos").glob("*.wav")):
         if not any(f"_{v}" in f.stem or f.stem.startswith(v) for v in HOLDOUT_VOICES):
             continue
         x = np.concatenate([np.zeros(16000), read(f) * 0.5, np.zeros(16000)]).astype(np.float32)

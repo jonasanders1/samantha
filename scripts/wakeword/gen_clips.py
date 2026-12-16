@@ -1,4 +1,4 @@
-"""Make "hey samantha" training clips (and confusable negatives) as 16 kHz WAV files. Never plays anything.
+"""Make "hey orbit" training clips (and confusable negatives) as 16 kHz WAV files. Never plays anything.
 
 usage: gen_clips.py say|kokoro|chatterbox  OUTDIR
 """
@@ -7,14 +7,14 @@ from pathlib import Path
 
 import numpy as np
 
-POS = ["Hey Samantha", "Hey, Samantha.", "Hey Samantha!", "hey samantha?", "Hey Samantha,", "Hey Samantha.",
-       "Okay Samantha", "Hi Samantha"]
-POS_NO = ["Hei Samantha", "Hey Samantha"]  # for the Norwegian voice
-NEG = ["Hey Sam", "Hey Santa", "Samsung", "semantic", "Hey Siri", "Hey Jarvis", "Hey Amanda", "Amanda",
-       "Samara", "salamander", "Hey man", "Atlanta", "Hey Samuel", "panther", "Hey, some of them", "say mantra",
-       "Hey Sabrina", "Samoa", "Hey Siri, what's up", "Samantha's book", "the semantics", "hey summer",
-       "Hey Alexa", "OK Google", "Hey Tamara", "Santa Monica", "Sam and Tanya", "hey, so many", "mantra",
-       "I saw Samantha yesterday", "Samantha Smith called", "let's ask Samantha later"]
+POS = ["Hey Orbit", "Hey, Orbit.", "Hey Orbit!", "hey orbit?", "Hey Orbit,", "Hey Orbit.",
+       "Okay Orbit", "Hi Orbit"]
+POS_NO = ["Hei Orbit", "Hey Orbit"]  # for the Norwegian voice
+NEG = ["Hey Robert", "Hey Albert", "Hey Herbert", "hey rabbit", "habit", "Hey Robin", "hey, or but", "hey, a bit",
+       "Hey Siri", "Hey Jarvis", "Hey Samantha", "Hey Alexa", "OK Google", "orbital", "Orbitz", "Hey Ori",
+       "Hey Obi", "Hey Arby's", "hey, or what", "ornament", "Hey Orbán", "hey or bid", "Hey Gilbert", "a little bit",
+       "the earth's orbit", "we're in orbit now", "let's ask Orbit later", "Orbit's settings", "in a stable orbit",
+       "Hey, hold it", "Hey, I'll order it", "Hey, Corbin"]
 SAY_VOICES = ["Aman", "Daniel", "Eddy (English (UK))", "Eddy (English (US))", "Flo (English (UK))",
               "Flo (English (US))", "Fred", "Grandma (English (UK))", "Grandma (English (US))",
               "Grandpa (English (UK))", "Grandpa (English (US))", "Junior", "Karen", "Kathy", "Moira", "Ralph",
