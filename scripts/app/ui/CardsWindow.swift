@@ -222,7 +222,7 @@ struct CardsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
                         Circle().fill(Brand.c("accent")).frame(width: 8, height: 8)
-                        Text(r.name).font(Brand.font(14, "medium")).foregroundStyle(Brand.c("text")).lineLimit(1).frame(width: 170, alignment: .leading)
+                        Text(r.name).font(Brand.font(14, "medium")).foregroundStyle(Brand.c("text")).lineLimit(1).frame(width: min(170, textWidth(r.name, Brand.nsFont(14, "medium")) + 2), alignment: .leading)
                         Text("Working · \(mmss(r.seconds))" + (r.cost >= COST_NOTE_USD ? String(format: " · about $%.2f", r.cost) : ""))
                             .font(Brand.font(12)).foregroundStyle(Brand.c("secondary2")).lineLimit(1)
                     }

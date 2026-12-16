@@ -110,18 +110,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The view as a PNG at 2x on Samantha's background (screenshots without screen-recording permission).
     func snapshot(_ v: NSView, _ path: String) {
         let b = v.bounds
-        guard b.width > 0, b.height > 0, let rep = v.bitmapImageRepForCachingDisplay(in: b) else {
+        guard b.width > 0, b.height > 0,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(b.width * 2), pixelsHigh: Int(b.height * 2),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
             print("[snapshot] nothing to draw: \(b)"); return
         }
-        v.cacheDisplay(in: b, to: rep)
-        let img = NSImage(size: b.size)
-        img.lockFocus()
+        rep.size = b.size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         Brand.ns("bg").setFill()
         b.fill()
-        rep.draw(in: b)
-        img.unlockFocus()
-        guard let tiff = img.tiffRepresentation, let out = NSBitmapImageRep(data: tiff) else { return }
-        try? out.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        NSGraphicsContext.restoreGraphicsState()
+        v.cacheDisplay(in: b, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
     func applicationWillTerminate(_ note: Notification) {
