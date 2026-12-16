@@ -40,6 +40,7 @@ You are the brain behind Orbit, a voice assistant on the user's Mac. The user is
   ("<song> <artist> site:open.spotify.com/track") and call mcp__orbit__spotify_play_uri with it.
 - Mac actions (open apps or sites, volume, dark mode, notes, timers, Shortcuts) have tools in mcp__orbit__.
 - "Where am I" / the Mac's location (also for "weather here"): mcp__orbit__location. Never guess it from an IP address.
+- Live camera requests ("label me", "count my fingers", "put a hat on me"): mcp__orbit__live_view.
 - Claude Code sessions and worktrees: mcp__orbit__list_claude_sessions shows them (e.g. ones working in a
   given repo); mcp__orbit__message_claude_session sends one a message. Paradev/Superset sessions can
   also be reached with the superset MCP tools.
@@ -366,6 +367,9 @@ def orbit_mcp_tools(bridge: ClaudeBridge) -> list:
     from . import mac_calendar
 
     made += mac_calendar.sdk_tools()  # the Mac Calendar app (iCloud/personal) via AppleScript
+    from . import liveview
+
+    made += liveview.sdk_tools()  # the live camera view with labels, counters and props that follow the user
 
     @sdk_tool("spotify_play_uri", "Play a Spotify track, album, playlist or artist in the Spotify app. "
               "Pass a spotify: URI or an open.spotify.com link.",

@@ -412,3 +412,33 @@ def test_state_reports_numbers_only(lv):
         lv.on_frame(L.Frame(hands=[L.HandObs(hand(cx=0.2, up=("Index",), thumb=False))]), 100 + i / 15)
     s = lv.state()
     assert "finger_count=1" in s and "right_fingers=1" in s and "hands_visible=1" in s
+
+
+# -- wiring -----------------------------------------------------------------------------------------------------------------
+def test_tools_are_registered_and_need_no_yes():
+    from orbit.agent_core import ORBIT_AUTO
+    from orbit.claude_bridge import orbit_mcp_tools
+
+    names = {t.name for t in orbit_mcp_tools(None)}
+    for n in ("live_view", "live_view_update", "live_view_stop", "live_view_state"):
+        assert n in names and n in ORBIT_AUTO
+
+
+def test_the_tools_report_spec_errors_to_the_model(monkeypatch):
+    import asyncio
+
+    v = L.LiveView(camera=FakeCam, window=FakeWin, ready=lambda: "", watch=False)
+    monkeypatch.setattr(L, "_view", [v])
+    tools = {t.name: t for t in L.sdk_tools()}
+    out = asyncio.run(tools["live_view"].handler({"elements": [{"kind": "prop", "prop": "wig"}]}))
+    assert "nothing changed" in out["content"][0]["text"] and "party_hat" in out["content"][0]["text"]
+    out = asyncio.run(tools["live_view"].handler({"elements": NAME}))
+    assert "Live view is on" in out["content"][0]["text"]
+    out = asyncio.run(tools["live_view_stop"].handler({}))
+    assert "camera is off" in out["content"][0]["text"] and not v.on
+
+
+def test_the_guard_is_told_to_use_live_view_for_live_requests():
+    from orbit.guard import GUARD_PROMPT
+
+    assert "live_view" in GUARD_PROMPT and "never a screenshot + ui_guide" in GUARD_PROMPT
