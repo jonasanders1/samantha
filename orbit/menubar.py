@@ -15,13 +15,12 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 
 import rumps
 
 from . import config as config_mod
 from . import uitiming
-from .main import quiet_startup, run_voice
+from .main import quiet_startup
 
 ICONS = {"loading": "◌", "ready": "◉", "listening": "●", "thinking": "◍", "speaking": "◎", "paused": "○",
          "waiting": "?"}
@@ -54,28 +53,6 @@ def single_instance(lock_path) -> object | None:
     f.write(str(os.getpid()))
     f.flush()
     return f
-
-
-def ensure_ollama(host: str, wait_s: int = 30) -> bool:
-    """Start the Ollama service if it isn't answering."""
-    def up() -> bool:
-        try:
-            urllib.request.urlopen(f"{host}/api/version", timeout=2)
-            return True
-        except Exception:
-            return False
-
-    if up():
-        return True
-    for brew in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew"):
-        if os.path.exists(brew):
-            subprocess.run([brew, "services", "start", "ollama"], capture_output=True)
-            break
-    for _ in range(wait_s):
-        if up():
-            return True
-        time.sleep(1)
-    return False
 
 
 def request_shortcut_permissions() -> dict:
@@ -409,11 +386,6 @@ class OrbitApp(rumps.App):
 
     def _run(self):
         try:
-            v2 = self.cfg.get("brain", "claude") == "claude"
-            if not v2:
-                self.ui(lambda: setattr(self.state_item, "title", "Starting Ollama…"))
-                if not ensure_ollama(self.cfg["llm"]["host"]):
-                    raise RuntimeError("Ollama is not running. Run: brew services start ollama")
             perms = request_shortcut_permissions()
             print(f"Shortcut permissions: {perms}", flush=True)
             try:
@@ -426,14 +398,11 @@ class OrbitApp(rumps.App):
                       "Privacy & Security). Until then use the menu's \"Talk now\". Orbit picks the permission "
                       "up by itself once it's on.", flush=True)
                 threading.Thread(target=self._wait_for_permissions, daemon=True).start()
-            if v2:
-                from .assistant import run_voice as run_voice_v2
+            from .assistant import run_voice
 
-                run_voice_v2(self.cfg, status=self.set_state, on_ready=self._ready, on_tasks=self._on_tasks,
-                             on_question=self._on_question, on_details=self._on_details, live=self.live,
-                             on_mode=self.set_personality)
-            else:
-                run_voice(self.cfg, status=self.set_state, on_ready=self._ready)
+            run_voice(self.cfg, status=self.set_state, on_ready=self._ready, on_tasks=self._on_tasks,
+                      on_question=self._on_question, on_details=self._on_details, live=self.live,
+                      on_mode=self.set_personality)
             rumps.quit_application()  # "goodbye Orbit"
         except BaseException as e:  # show the problem instead of dying silently
             print(f"Orbit stopped: {e!r}", flush=True)

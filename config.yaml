@@ -1,7 +1,5 @@
 # Orbit settings. Every value here has a default in orbit/config.py.
 
-brain: claude                     # claude = v2 (Claude Code guard + background workers); local = v1 (Ollama Nemotron)
-
 agent:                            # v2: everything you say goes to a Claude Code "guard" on your Claude plan
   soul: true                      # Orbit's personality (agent/soul.md); turn off with false
   personality: balanced           # playful | balanced | serious (menu, or say "be serious" / "have fun" / "normal")
@@ -45,17 +43,6 @@ agent:                            # v2: everything you say goes to a Claude Code
     browser_url: true
     clipboard: true
     music: true
-
-llm:                              # v1 only (brain: local)
-  model: nemotron-3-nano:4b       # ollama pull nemotron-3-nano:4b
-  host: http://localhost:11434
-  temperature: 0.6                # NVIDIA's recommendation for tool calling
-  think: false                    # reasoning adds a pause before every reply
-  keep_alive: 0                   # free the RAM right after each answer ("10m" = keep it loaded that long, -1 = forever)
-  max_tool_rounds: 3              # tool calls allowed per command
-  history_turns: 6                # past exchanges kept as context
-  direct_tool_replies: true       # speak tool results directly (one model call instead of two)
-  keep_warm_s: 0                  # when idle this long, re-cache the prompt so the next command stays fast (0 = off)
 
 stt:
   model: mlx-community/parakeet-tdt-0.6b-v2   # English-only; v3 (multilingual) measured slightly worse in English (2026-12-13)
@@ -110,9 +97,6 @@ trigger:
   hotkey: <alt_r>                 # pynput key. Tap it, then speak.
   wakeword_model: hey_jarvis      # openWakeWord built-in model
   wakeword_threshold: 0.5
-
-tools:
-  enabled: null                   # null = all tools. Or a list of tool names.
 
 claude:                           # Claude Code bridge: Slack, Gmail, Calendar, any song, Claude Code sessions...
   enabled: true                   # false = local tools only

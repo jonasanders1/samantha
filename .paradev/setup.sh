@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Paradev workspace setup: a fresh .venv with the Python packages, nothing more.
-# Models (Parakeet, Kokoro, Ollama) and the Ollama service are shared per machine,
-# so a new worktree does not need to download or start anything: run
+# Models (Parakeet, Kokoro) are shared per machine,
+# so a new worktree does not need to download anything: run
 # ./scripts/setup.sh once on the Mac if those are missing.
 #
 # Personal data never enters the worktree. The owner's folder

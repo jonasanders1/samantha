@@ -26,12 +26,10 @@ shutil.copy(_REPO / "tests" / "fixtures" / "profile.yaml", _HOME / "me" / "profi
 
 @pytest.fixture(autouse=True)
 def no_real_claude(monkeypatch):
-    """Tests never start Claude Code: the bridge is stubbed and ask_claude starts unconnected."""
-    import orbit.main as m
+    """Tests never start Claude Code: ask_claude starts unconnected."""
     from orbit.tools import claude
 
     monkeypatch.setattr(claude, "HANDLER", None)
-    monkeypatch.setattr(m, "setup_claude", lambda *a, **k: None)
 
 
 @pytest.fixture(autouse=True)

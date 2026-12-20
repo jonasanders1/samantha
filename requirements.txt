@@ -1,6 +1,5 @@
 # Core (Apple Silicon Mac, Python 3.11+). Mac-only packages carry a darwin marker so a Linux dev VM can
 # install the rest and run the tests.
-ollama>=0.6
 parakeet-mlx>=0.8; sys_platform == "darwin"
 mlx-audio>=0.6; sys_platform == "darwin"
 misaki[en]>=0.9          # Kokoro's English text-to-phoneme step

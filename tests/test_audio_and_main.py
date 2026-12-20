@@ -2,10 +2,8 @@ import numpy as np
 import pytest
 
 from orbit import config
-from orbit.eval import check
-from orbit.main import DISMISS, QUIT, is_yes, main
+from orbit.main import main
 from orbit.stt import FRAME, Endpointer, SileroVAD
-from orbit.tools import ToolCall
 
 
 def frames(n):
@@ -52,77 +50,19 @@ def test_silero_vad_runs_without_torch():
         vad(np.zeros(100, dtype=np.float32))
 
 
-@pytest.mark.parametrize("answer,yes", [("Yes.", True), ("yeah go ahead", True), ("No.", False),
-                                        ("no, don't", False), ("", False), ("Okay.", True), ("Cancel.", False)])
-def test_is_yes(answer, yes):
-    assert is_yes(answer) is yes
-
-
-def test_dismiss_and_quit_phrases():
-    assert DISMISS.match("Never mind.") and not DISMISS.match("never mind the volume, open safari")
-    assert QUIT.match("Goodbye Orbit.") and not QUIT.match("quit spotify")
-
-
-def test_eval_check():
-    exp = {"tool": "set_volume", "args": {"level": 30}}
-    assert check(exp, [ToolCall("set_volume", {"level": "30"})])[0]
-    assert not check(exp, [ToolCall("set_volume", {"level": 31})])[0]
-    assert not check(exp, [ToolCall("open_app", {"name": "x"})])[0]
-    assert check({"tool": "none"}, [])[0]
-    assert check({"tool": "open_app", "args": {"name": ["code", "visual"]}}, [ToolCall("open_app", {"name": "VS Code"})])[0]
-
-
-def test_eval_file_is_valid():
-    import yaml
-
-    from orbit.tools import TOOLS
-
-    cases = yaml.safe_load((config.ROOT / "evals" / "commands.yaml").read_text())
-    assert len(cases) >= 30
-    for c in cases:
-        one = c["expect"].get("tool")
-        wanted = c["expect"].get("tools") or (one if isinstance(one, list) else [one])
-        assert all(t in TOOLS or t == "none" for t in wanted)
-    tested = set()
-    for c in cases:
-        one = c["expect"].get("tool", [])
-        tested |= set(one if isinstance(one, list) else [one]) | set(c["expect"].get("tools", []))
-    assert tested >= set(TOOLS)  # every tool is tested
-
-
 def test_config_merge(tmp_path):
     p = tmp_path / "c.yaml"
-    p.write_text("llm:\n  model: other:1b\n")
+    p.write_text("stt:\n  model: other/stt\n")
     cfg = config.load(p)
-    assert cfg["llm"]["model"] == "other:1b" and cfg["llm"]["temperature"] == 0.6
+    assert cfg["stt"]["model"] == "other/stt" and cfg["stt"]["vad_threshold"] == 0.5
     cfg = config.load()
-    assert cfg["llm"]["model"] == "nemotron-3-nano:4b"
+    assert cfg["stt"]["model"] != "other/stt" and "llm" not in cfg
 
 
 def test_list_tools(capsys):
     main(["--list-tools"])
     out = capsys.readouterr().out
     assert "open_app" in out and "quit_app" in out and "[asks first]" in out
-
-
-def test_text_mode_end_to_end(monkeypatch, capsys, tmp_path):
-    """Typed command -> fake model -> real tool (dry run) -> printed reply and latency log."""
-    import orbit.main as m
-    from orbit.llm import Brain
-
-    from test_llm import FakeClient, chunk
-
-    client = FakeClient([], [], [chunk(tool_calls=[("open_url", {"url": "youtube.com"})])])  # first two: warm-up
-    monkeypatch.setattr(m, "build_brain", lambda cfg: Brain(cfg["llm"], client))
-    inputs = iter(["open youtube", "quit"])
-    monkeypatch.setattr("builtins.input", lambda *a: next(inputs))
-    monkeypatch.setattr(config, "ROOT", tmp_path)
-    main(["--text", "--dry-run", "--brain", "local"])
-    out = capsys.readouterr().out
-    assert "Orbit: Opened youtube.com." in out
-    assert "open_url({'url': 'youtube.com'})" in out
-    log = (tmp_path / "logs" / "latency.csv").read_text().splitlines()
-    assert log[0].startswith("time,text,tools") and "open_url" in log[1]
 
 
 # -- hands-free "Orbit, ..." mode -------------------------------------------
@@ -170,9 +110,9 @@ def test_keyboard_shortcut_is_default_trigger():
 
 @pytest.mark.parametrize("said", ["Goodbye Orbit.", "Goodbye, Orbit.", "bye orbit", "Quit, Orbit!"])
 def test_quit_phrases(said):
-    from orbit.main import QUIT
+    from orbit.assistant import QUIT
 
-    assert QUIT.match(said)
+    assert QUIT.match(said) and not QUIT.match("quit spotify")
 
 
 # -- shortcut + name in one listener, menu bar app ------------------------------
