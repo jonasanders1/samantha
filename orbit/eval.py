@@ -69,29 +69,34 @@ def main(argv: list[str] | None = None) -> None:
     llm_cfg = dict(cfg["llm"])
     if args.model:
         llm_cfg["model"] = args.model
+    # Loaded between commands, but never left in memory: unloaded at the end, and a run that is killed frees it
+    # a few minutes later.
+    llm_cfg["keep_alive"] = "2m"
     macos.DRY_RUN = True
     cases = yaml.safe_load(Path(args.file).read_text())
     brain = Brain(llm_cfg, enabled_tools=cfg["tools"].get("enabled"))
     print(f"Model: {llm_cfg['model']}  |  {len(cases)} commands x {args.repeat}")
-    brain.warm_up()
-
     rows, latencies, passed, total = [], [], 0, 0
-    for case in cases:
-        for _ in range(args.repeat):
-            brain.history = []  # every command on its own
-            t = time.perf_counter()
-            res = brain.respond(case["say"], confirm=lambda q: False)
-            ms = (time.perf_counter() - t) * 1000
-            ok, why = check(case["expect"], res.tool_calls)
-            total += 1
-            passed += ok
-            latencies.append(res.timings.get("llm_ms", ms))
-            first = res.tool_calls[0] if res.tool_calls else None
-            shown = " + ".join(c.name + str(c.arguments) for c in res.tool_calls) or "(no tool)"
-            print(f"{'PASS' if ok else 'FAIL'}  {ms:6.0f}ms  {case['say']!r:52} {shown}" + ("" if ok else f"  <- {why}"))
-            rows.append({"say": case["say"], "multi": "tools" in case["expect"], "pass": ok, "why": why, "ms": round(ms),
-                         "tool": first.name if first else "", "args": first.arguments if first else "",
-                         "reply": res.reply})
+    try:
+        brain.warm_up()
+        for case in cases:
+            for _ in range(args.repeat):
+                brain.history = []  # every command on its own
+                t = time.perf_counter()
+                res = brain.respond(case["say"], confirm=lambda q: False)
+                ms = (time.perf_counter() - t) * 1000
+                ok, why = check(case["expect"], res.tool_calls)
+                total += 1
+                passed += ok
+                latencies.append(res.timings.get("llm_ms", ms))
+                first = res.tool_calls[0] if res.tool_calls else None
+                shown = " + ".join(c.name + str(c.arguments) for c in res.tool_calls) or "(no tool)"
+                print(f"{'PASS' if ok else 'FAIL'}  {ms:6.0f}ms  {case['say']!r:52} {shown}" + ("" if ok else f"  <- {why}"))
+                rows.append({"say": case["say"], "multi": "tools" in case["expect"], "pass": ok, "why": why, "ms": round(ms),
+                             "tool": first.name if first else "", "args": first.arguments if first else "",
+                             "reply": res.reply})
+    finally:
+        brain.unload()
 
     print(f"\nTool accuracy: {passed}/{total} = {passed / total:.0%}")
     for label, group in (("single-action", [r for r in rows if not r["multi"]]),

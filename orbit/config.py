@@ -16,7 +16,7 @@ DEFAULTS: dict = {
         "host": "http://localhost:11434",
         "temperature": 0.6,
         "think": False,
-        "keep_alive": -1,
+        "keep_alive": 0,
         "max_tool_rounds": 3,
         "history_turns": 6,
         "direct_tool_replies": True,

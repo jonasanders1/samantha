@@ -345,7 +345,7 @@ and their aliases, the people in `people.yaml`, and the addresses in your notes)
 
 ## Settings (`config.yaml`)
 
-The defaults follow the design doc: temperature 0.6, thinking off, models kept loaded (`keep_alive: -1`), a short system prompt. Other settings worth knowing:
+The defaults follow the design doc: temperature 0.6, thinking off, the model unloaded after each answer (`keep_alive: 0`; set `10m` if you use the local brain daily), a short system prompt. Other settings worth knowing:
 
 - `llm.direct_tool_replies: true` speaks the tool's own result ("Volume set to 30.") instead of asking the model to phrase it. That removes a second model call, which roughly halves the reply time for actions. When a tool fails, the error still goes back to the model so it can explain.
 - `tts.voice`: `bm_george` (British male) by default. `af_heart`, `bm_daniel`, `am_adam` and others also work. Set `lang_code: a` for American voices.

@@ -143,7 +143,7 @@ class Brain:
             tools=self.tools,
             stream=True,
             options={"temperature": self.cfg.get("temperature", 0.6)},
-            keep_alive=self.cfg.get("keep_alive", -1),
+            keep_alive=self.cfg.get("keep_alive", 0),
         )
         if self._think_supported and self.cfg.get("think") is not None:
             kwargs["think"] = self.cfg["think"]
@@ -333,6 +333,13 @@ class Brain:
         for text in ("hi", "hello there"):
             self._warm_once(text)
 
+    def unload(self) -> None:
+        """Free the model's memory now. Never raises: Ollama may already be gone."""
+        try:
+            self.client.generate(model=self.cfg["model"], keep_alive=0)
+        except Exception as e:  # noqa: BLE001
+            print(f"Couldn't unload {self.cfg['model']}: {e}")
+
     def _warm_once(self, text: str) -> None:
         kwargs: dict[str, Any] = dict(
             model=self.cfg["model"],
@@ -340,7 +347,7 @@ class Brain:
             tools=self.tools,
             stream=True,
             options={"num_predict": 1, "temperature": self.cfg.get("temperature", 0.6)},
-            keep_alive=self.cfg.get("keep_alive", -1),
+            keep_alive=self.cfg.get("keep_alive", 0),
         )
         if self._think_supported and self.cfg.get("think") is not None:
             kwargs["think"] = self.cfg["think"]

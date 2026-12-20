@@ -51,7 +51,7 @@ llm:                              # v1 only (brain: local)
   host: http://localhost:11434
   temperature: 0.6                # NVIDIA's recommendation for tool calling
   think: false                    # reasoning adds a pause before every reply
-  keep_alive: -1                  # keep the model in RAM between commands
+  keep_alive: 0                   # free the RAM right after each answer ("10m" = keep it loaded that long, -1 = forever)
   max_tool_rounds: 3              # tool calls allowed per command
   history_turns: 6                # past exchanges kept as context
   direct_tool_replies: true       # speak tool results directly (one model call instead of two)
