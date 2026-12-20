@@ -10,7 +10,6 @@ pytest.importorskip("claude_agent_sdk")
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock  # noqa: E402
 
 from orbit import claude_bridge as cb  # noqa: E402
-from orbit.llm import Brain, direct_claude_request  # noqa: E402
 from orbit.tools import ToolCall, dispatch, macos  # noqa: E402
 from orbit.tools import claude as claude_tool  # noqa: E402
 from orbit.tools.macos import ActionError  # noqa: E402
@@ -168,26 +167,6 @@ def test_play_song_goes_to_claude(monkeypatch):
     monkeypatch.setattr(claude_tool, "HANDLER", lambda r: seen.append(r) or "Playing Blinding Lights.")
     out = dispatch(ToolCall("spotify_control", {"action": "play", "query": "Blinding Lights"}))
     assert out.result == "Playing Blinding Lights." and seen == ["Play Blinding Lights on Spotify"]
-
-
-# -- routing --------------------------------------------------------------------
-@pytest.mark.parametrize("text,rest", [
-    ("Claude, summarize my unread Slack messages", "summarize my unread Slack messages"),
-    ("ask Claude to check my calendar", "check my calendar"),
-    ("claude what's new in globex", "what's new in globex"),
-    ("open Claude", None), ("set the volume to 30", None),
-])
-def test_direct_claude_request(text, rest):
-    assert direct_claude_request(text) == rest
-
-
-def test_claude_prefix_skips_local_model(monkeypatch):
-    from test_llm import CFG, FakeClient
-
-    monkeypatch.setattr(claude_tool, "HANDLER", lambda r: f"Claude did: {r}")
-    client = FakeClient()  # no scripted responses: any local model call would fail
-    res = Brain(CFG, client).respond("Claude, check my calendar")
-    assert client.calls == [] and res.reply == "Claude did: check my calendar"
 
 
 def test_ask_claude_unconnected():

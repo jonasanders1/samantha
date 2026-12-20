@@ -11,17 +11,6 @@ ROOT = Path(__file__).resolve().parent.parent
 _REAL_ROOT = ROOT
 
 DEFAULTS: dict = {
-    "llm": {
-        "model": "nemotron-3-nano:4b",
-        "host": "http://localhost:11434",
-        "temperature": 0.6,
-        "think": False,
-        "keep_alive": -1,
-        "max_tool_rounds": 3,
-        "history_turns": 6,
-        "direct_tool_replies": True,
-        "keep_warm_s": 90,
-    },
     "stt": {
         "model": "mlx-community/parakeet-tdt-0.6b-v2",
         "vad_threshold": 0.5,
@@ -55,7 +44,6 @@ DEFAULTS: dict = {
         "voice_wake_threshold": 0.5,
         "voice_wake_check": True,       # confirm its name with the speech model before listening
     },
-    "tools": {"enabled": None},
     "claude": {
         "enabled": True,
         "model": "claude-sonnet-5-5",

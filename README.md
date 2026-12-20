@@ -53,13 +53,12 @@
 
 <p align="center"><img src="docs/assets/architecture.svg" alt="Orbit's architecture: hears on the Mac, thinks with Claude Code, acts through a permission gate" width="100%"></p>
 
-The original v1 brain, a small local model in Ollama, is still there for fully offline use (`brain: local`):
+These models run on the Mac; the thinking runs in Claude Code:
 
 | Role | Model | RAM (approx.) |
 | --- | --- | --- |
 | Voice activity detection | Silero VAD v5 (ONNX, no PyTorch) | a few MB |
 | Speech to text | `mlx-community/parakeet-tdt-0.6b-v2` (English) | about 1.3 GB peak |
-| Brain and tool calls | `nemotron-3-nano:4b` in Ollama (Q4_K_M) | about 3 GB |
 | Text to speech | `mlx-community/Kokoro-82M-bf16` | under 1 GB |
 
 ## Setup
@@ -70,7 +69,7 @@ Requirements: [Claude Code](https://claude.com/claude-code) installed and signed
 cd orbit
 ./scripts/setup.sh                 # brew packages, .venv, Python packages, all models
 source .venv/bin/activate
-python -m orbit.doctor            # checks Ollama, models, mic and permissions
+python -m orbit.doctor            # checks models, mic and permissions
 ```
 
 Add `WAKEWORD=1` before `./scripts/setup.sh` to also install the "hey Jarvis" wake word.
@@ -143,19 +142,16 @@ you ──"Orbit, …"──▶ wake word + speech-to-text (Parakeet, on the Mac
   and timings: `voice-samples/index.html`.
 - **Logs**: `logs/requests.csv` (lane, time to first sentence, answer time, plan usage per request),
   `logs/guard.csv`, `logs/tasks.csv`.
-- Back to v1 (local Nemotron via Ollama): `brain: local` in config.yaml, or `python -m orbit --brain local`.
 
-## Claude Code bridge (v1): Slack, email, calendar, any song, your Claude Code sessions
+## What you can ask: Slack, email, calendar, any song, your Claude Code sessions
 
-Simple Mac actions stay on the local model (fast, free). Everything else goes to **Claude Code** through the
-`ask_claude` tool, with your own Claude Code login, settings and MCP servers. Orbit says "On it." right away, "Still working on it." after 12 s, then speaks
-Claude's one- or two-sentence answer.
+Simple Mac actions run right away. Everything else goes through **Claude Code**, with your own login, settings and MCP servers.
 
 - "Orbit, send Ola on Slack that I'm ten minutes late"
 - "Orbit, play Blinding Lights by The Weeknd" (Claude finds the track, Orbit plays it with `spotify_play_uri`)
 - "Orbit, what's on my calendar tomorrow" / "check my email for anything from the bank"
 - "Orbit, what's the weather in Oslo tomorrow"
-- "Orbit, Claude, tell the session working on globex to run the tests" (starting with "Claude" skips the local model)
+- "Orbit, tell the session working on globex to run the tests"
 
 **Safety:** every tool Claude uses passes a check first, even tools your Claude Code settings auto-allow.
 Look-ups (read, search, list, get, web search and fetch) just run. Anything that sends, posts, edits, runs a
@@ -167,8 +163,7 @@ a request that's running.
 *background* session (`claude --bg --resume <id> "..."`). A session open in a terminal can't be messaged from
 outside; Paradev/Superset sessions can be reached through the superset MCP.
 
-Settings are under `claude:` in config.yaml (model, max_turns, max_budget_usd, timeout_s). Each request is
-logged with its duration and cost in `logs/claude.csv`. Claude works in `agent-workspace/`.
+Claude works in `agent-workspace/`.
 
 ## Only hearing you: wake word and echo cancelling
 
@@ -210,7 +205,6 @@ falls back to AppleScript (play/pause/skip) and asks Claude to find songs. Claud
 | --- | --- | --- |
 | 1 | `python -m orbit.doctor` | Environment and permissions |
 | 2 | `python -m orbit --text --dry-run` | Type commands. The model picks tools, nothing runs on the Mac |
-| 2b | `python -m orbit.eval` | Tool accuracy on 32 test commands, plus LLM latency |
 | 3 | `python -m orbit --text` | Typed commands, actions really run |
 | 4 | `python -m orbit --text --speak` | Adds Kokoro speech |
 | 5 | `python -m orbit --trigger enter` | Full voice loop: press Enter, then speak |
@@ -345,9 +339,8 @@ and their aliases, the people in `people.yaml`, and the addresses in your notes)
 
 ## Settings (`config.yaml`)
 
-The defaults follow the design doc: temperature 0.6, thinking off, models kept loaded (`keep_alive: -1`), a short system prompt. Other settings worth knowing:
+Settings worth knowing:
 
-- `llm.direct_tool_replies: true` speaks the tool's own result ("Volume set to 30.") instead of asking the model to phrase it. That removes a second model call, which roughly halves the reply time for actions. When a tool fails, the error still goes back to the model so it can explain.
 - `tts.voice`: `bm_george` (British male) by default. `af_heart`, `bm_daniel`, `am_adam` and others also work. Set `lang_code: a` for American voices.
 - `tts.engine: say` uses the built-in macOS voice if Kokoro gives you trouble.
 - `stt.silence_ms`: how long a pause ends your command (700 ms). Raise it if Orbit cuts you off.
@@ -357,51 +350,44 @@ The defaults follow the design doc: temperature 0.6, thinking off, models kept l
 
 ## Evaluation
 
-- **Latency per stage:** every command adds a row to `logs/latency.csv` in the home folder (speech-to-text, first token, LLM, tool, first audio, total), measured from the moment you stop talking. The terminal prints the same numbers after each reply.
-- **Tool accuracy:** `python -m orbit.eval` runs `evals/commands.yaml` (32 commands that cover every tool) with tools in dry-run mode, prints PASS/FAIL per command, and saves a CSV in `logs/`. Use `--model qwen3:4b` to compare another Ollama model, or `--repeat 3` to measure consistency.
-- **Memory:** with all models loaded, check `python` and `ollama` in Activity Monitor.
 - **Transcription accuracy:** record a few phrases and compare transcripts by hand. Not automated yet.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| "Can't reach Ollama" | Open the Ollama app or run `brew services start ollama` |
 | Orbit hears nothing | Microphone permission for your terminal (Orbit warns after 5 s of pure silence). Check `python -m orbit --list-devices` and set `stt.input_device` |
 | Orbit ignores you | Start with the name: "Orbit, ...". The `(ignored: ...)` lines show what it heard; add a misheard spelling to `trigger.names` |
 | Hotkey does nothing | Accessibility and Input Monitoring for your terminal, then restart it. Or use `--trigger enter` |
 | "macOS blocked this" | Automation permission: System Settings > Privacy & Security > Automation |
 | Slow after a while | A MacBook Air has no fan and throttles. Close heavy apps, or try `Kokoro-82M-4bit` |
-| Wrong tool picked | Run the eval and look at the failures. Reword the tool description in `orbit/tools/` |
 
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt onnxruntime ollama && pip install --no-deps silero-vad
+pip install -r requirements-dev.txt onnxruntime && pip install --no-deps silero-vad
 python -m pytest -q
 ```
 
-The 86 tests cover argument validation, app and URL resolution, the exact commands each tool runs (in dry-run mode), AppleScript escaping, the confirmation flow, the LLM tool loop against a scripted fake Ollama, silence detection and the real Silero model. They run on any OS. The models, mic and macOS actions can only be tested on a Mac.
+The tests cover argument validation, app and URL resolution, the exact commands each tool runs (in dry-run mode), AppleScript escaping, the confirmation flow, silence detection and the real Silero model. They run on any OS. The models, mic and macOS actions can only be tested on a Mac.
 
 ## Layout
 
 ```
 orbit/
-  main.py        loop: trigger -> listen -> transcribe -> think -> act -> speak
+  main.py        command line options and start-up
+  assistant.py   loop: trigger -> listen -> transcribe -> think -> act -> speak
   stt.py         mic + Silero VAD + Parakeet
-  llm.py         Ollama client, system prompt, tool-call loop
   tts.py         Kokoro via mlx-audio, streamed by sentence
   trigger.py     always-on with name check, hotkey, wake word, Enter
   menubar.py     menu bar app (rumps): state icon, Talk now, Pause, Start at login, single instance
   doctor.py      setup checker
-  eval.py        tool-accuracy eval
   config.py      defaults + config.yaml (+ the home folder's config.yaml)
   profile.py     the home folder: your profile, memory, routing, vocabulary (never in the repo)
   uiax.py        using any Mac app through Accessibility (background or watch mode), uiwatch.py, marker.py
   claude_bridge.py  Claude Code via the Agent SDK: voice confirmations, Orbit tools as MCP, sessions
   tools/         registry.py (schemas, validation, dispatch), apps.py, system.py, notes.py, media.py, macos.py, claude.py
-config.yaml      model names, hotkey, voice, temperature
-evals/commands.yaml
+config.yaml      model names, hotkey, voice
 scripts/setup.sh, scripts/build_app.sh (+ app/launcher.c), scripts/install_launch_agent.sh
 tests/
 ```

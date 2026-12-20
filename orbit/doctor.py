@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib
 import platform
-import shutil
 import subprocess
 import sys
 
@@ -34,7 +33,7 @@ def main() -> None:
         report(None, "RAM unknown")
     report(sys.version_info >= (3, 11), f"Python {platform.python_version()}", "Use Python 3.11 or newer.")
 
-    for mod, pip in [("ollama", "ollama"), ("parakeet_mlx", "parakeet-mlx"), ("mlx_audio", "mlx-audio"),
+    for mod, pip in [("parakeet_mlx", "parakeet-mlx"), ("mlx_audio", "mlx-audio"),
                      ("onnxruntime", "onnxruntime"), ("sounddevice", "sounddevice"), ("pynput", "pynput"),
                      ("misaki", "misaki[en]")]:
         try:
@@ -49,18 +48,6 @@ def main() -> None:
         report(True, "Silero VAD model")
     except Exception as e:
         report(False, "Silero VAD model", str(e))
-
-    report(shutil.which("ollama") is not None, "ollama installed", "brew install ollama")
-    try:
-        import ollama
-
-        names = [m.model for m in ollama.Client(host=cfg["llm"]["host"]).list().models]
-        report(True, "Ollama server running")
-        want = cfg["llm"]["model"]
-        report(any(n == want or n.startswith(want + ":") for n in names), f"model {want} pulled",
-               f"ollama pull {want}")
-    except Exception as e:
-        report(False, "Ollama server running", f"Open the Ollama app or run `ollama serve`. ({e})")
 
     # Microphone: macOS returns silence (not an error) when access is denied.
     try:

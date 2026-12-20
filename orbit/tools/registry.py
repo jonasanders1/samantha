@@ -1,7 +1,7 @@
 """Tool registry: the whitelist of actions the LLM may call.
 
 A tool is a plain Python function registered with @tool. The registry turns it
-into the JSON schema that Ollama's `tools` parameter expects, and `dispatch`
+into a JSON schema for the model, and `dispatch`
 checks the arguments the model produced before calling the function.
 Nothing outside this registry can be run by the model.
 """
